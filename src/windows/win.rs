@@ -2,7 +2,7 @@ use std::ffi::{OsStr, OsString, c_void};
 use std::io;
 use std::mem::size_of;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::{copy_nonoverlapping, null, null_mut};
 use std::thread;
 use std::time::Duration;
@@ -13,19 +13,53 @@ use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::DataExchange::*;
 use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::Memory::*;
-use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows_sys::Win32::System::SystemInformation::{GetLocalTime, GetSystemDirectoryW};
 use windows_sys::Win32::UI::Controls::Dialogs::*;
 use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor,
     MDT_EFFECTIVE_DPI, PROCESS_PER_MONITOR_DPI_AWARE, SetProcessDpiAwareness,
 };
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, RegisterHotKey, VK_F1,
+};
 use windows_sys::Win32::UI::Shell::{FOLDERID_Startup, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath};
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-use crate::image::{Image, Point, Rect};
+use sleipnir_capture::image::{Image, Point, Rect};
+use sleipnir_capture::settings::{self, Hotkey, HotkeyKey, LocalDateTime};
 
 pub fn wide(text: impl AsRef<OsStr>) -> Vec<u16> {
     text.as_ref().encode_wide().chain([0]).collect()
+}
+
+pub fn register_hotkey(window: HWND, id: i32, hotkey: Hotkey) -> bool {
+    let modifiers = [
+        hotkey.control.then_some(MOD_CONTROL),
+        hotkey.shift.then_some(MOD_SHIFT),
+        hotkey.alt.then_some(MOD_ALT),
+        hotkey.win.then_some(MOD_WIN),
+    ]
+    .into_iter()
+    .flatten()
+    .fold(MOD_NOREPEAT, |combined, flag| combined | flag);
+    let key = match hotkey.key {
+        HotkeyKey::Alphanumeric(key) => u32::from(key),
+        HotkeyKey::Function(number) => u32::from(VK_F1) + u32::from(number) - 1,
+    };
+    unsafe { RegisterHotKey(window, id, modifiers, key) != 0 }
+}
+
+pub fn local_time() -> LocalDateTime {
+    let mut time = SYSTEMTIME::default();
+    unsafe { GetLocalTime(&mut time) };
+    LocalDateTime {
+        year: time.wYear,
+        month: time.wMonth,
+        day: time.wDay,
+        hour: time.wHour,
+        minute: time.wMinute,
+        second: time.wSecond,
+    }
 }
 
 pub fn enable_per_monitor_dpi() {
@@ -383,6 +417,28 @@ pub fn system_program(name: &str) -> io::Result<PathBuf> {
         return Err(io::Error::last_os_error());
     }
     Ok(PathBuf::from(OsString::from_wide(&buffer[..length])).join(name))
+}
+
+pub fn paint_program() -> io::Result<PathBuf> {
+    let system_paint = system_program("mspaint.exe")?;
+    if system_paint.is_file() {
+        return Ok(system_paint);
+    }
+    Ok(
+        std::env::var_os("LOCALAPPDATA").map_or(system_paint, |root| {
+            Path::new(&root)
+                .join("Microsoft")
+                .join("WindowsApps")
+                .join("mspaint.exe")
+        }),
+    )
+}
+
+pub fn edit_config(directory: &Path) -> io::Result<()> {
+    let notepad = system_program("notepad.exe")?;
+    let config = settings::ensure_config(directory)?;
+    std::process::Command::new(notepad).arg(config).spawn()?;
+    Ok(())
 }
 
 pub fn native_rect(rect: Rect) -> RECT {

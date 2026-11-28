@@ -15,6 +15,15 @@ pub struct Rect {
 }
 
 impl Rect {
+    pub fn expanded(self, width: i32) -> Self {
+        Self {
+            x: self.x - width,
+            y: self.y - width,
+            w: self.w + 2 * width,
+            h: self.h + 2 * width,
+        }
+    }
+
     pub fn between(a: Point, b: Point) -> Self {
         Self {
             x: a.x.min(b.x),

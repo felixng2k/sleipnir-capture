@@ -4,9 +4,10 @@ use std::ptr::null_mut;
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::Graphics::Gdi::*;
 
-use crate::image::{Image, Point, Rect, Stroke, Style, Tool};
-use crate::settings::{Appearance, Theme};
-use crate::win;
+use super::win;
+use sleipnir_capture::annotation::Annotation;
+use sleipnir_capture::image::{Image, Point, Rect, Style, Tool};
+use sleipnir_capture::settings::{Appearance, Theme};
 
 const BACKGROUND: u32 = 0x161C24;
 const EDGE: u32 = 0x414E60;
@@ -40,16 +41,11 @@ pub enum Phase {
         anchor: Option<Point>,
         buffer: RefCell<Option<win::PaintBuffer>>,
     },
-    Annotate(Annotation),
+    Annotate(AnnotationView),
 }
 
-pub struct Annotation {
-    pub rect: Rect,
-    outline_px: i32,
-    pub current: Image,
-    strokes: Vec<Stroke>,
-    live: Option<Stroke>,
-    reframe: Option<Reframe>,
+pub struct AnnotationView {
+    pub session: Annotation,
     pub toolbar: Toolbar,
     pub pressed: Option<Action>,
 }
@@ -104,18 +100,17 @@ impl Overlay {
         let Phase::Select { .. } = &self.phase else {
             return false;
         };
-        let rect = Rect::between(anchor, self.frozen.bounds().clamp(self.pointer));
-        if rect.w == 1 && rect.h == 1 {
+        let Some(session) = Annotation::from_selection(
+            &self.frozen,
+            anchor,
+            self.pointer,
+            self.appearance.outline_px,
+        ) else {
             return false;
-        }
-        let toolbar = Toolbar::new(rect, self.screen);
-        self.phase = Phase::Annotate(Annotation {
-            rect,
-            outline_px: self.appearance.outline_px,
-            current: self.frozen.crop(rect),
-            strokes: Vec::new(),
-            live: None,
-            reframe: None,
+        };
+        let toolbar = Toolbar::new(session.rect(), self.screen);
+        self.phase = Phase::Annotate(AnnotationView {
+            session,
             toolbar,
             pressed: None,
         });
@@ -141,7 +136,7 @@ impl Overlay {
                         let width = self.appearance.outline_px;
                         win::dashed_border(
                             surface,
-                            expanded(rect, width),
+                            rect.expanded(width),
                             width,
                             BACKGROUND,
                             ACCENT,
@@ -162,27 +157,22 @@ impl Overlay {
             Phase::Annotate(annotation) => {
                 let window = annotation.window_bounds();
                 unsafe { SetViewportOrgEx(dc, -window.x, -window.y, null_mut()) };
-                if win::visible(dc, annotation.rect) {
-                    if let Some(stroke) = &annotation.live {
-                        let mut preview = annotation.current.clone();
-                        stroke.render(&mut preview);
-                        win::draw_image(dc, &preview, annotation.rect);
-                    } else {
-                        win::draw_image(dc, &annotation.current, annotation.rect);
-                    }
+                let session = &annotation.session;
+                if win::visible(dc, session.rect()) {
+                    let preview = session.preview();
+                    let image = preview.as_ref().unwrap_or_else(|| session.image());
+                    win::draw_image(dc, image, session.rect());
                 }
                 win::dashed_border(
                     dc,
-                    annotation.frame_bounds(),
-                    annotation.outline_px,
+                    session.frame_bounds(),
+                    self.appearance.outline_px,
                     BACKGROUND,
                     ACCENT,
                 );
-                for handle in annotation.handles() {
-                    for bar in handle.bars.into_iter().flatten() {
-                        win::fill(dc, bar, ACCENT);
-                        win::outline(dc, bar, BACKGROUND);
-                    }
+                for bar in session.handle_bars() {
+                    win::fill(dc, bar, ACCENT);
+                    win::outline(dc, bar, BACKGROUND);
                 }
                 if win::visible(dc, annotation.toolbar.outer) {
                     let draw = |surface| annotation.toolbar.paint(surface, self, annotation);
@@ -317,13 +307,9 @@ impl Overlay {
     }
 }
 
-impl Annotation {
-    pub fn frame_bounds(&self) -> Rect {
-        expanded(self.rect, self.outline_px)
-    }
-
+impl AnnotationView {
     pub fn window_bounds(&self) -> Rect {
-        let frame = self.frame_bounds();
+        let frame = self.session.frame_bounds();
         let toolbar = self.toolbar.outer;
         let x = frame.x.min(toolbar.x);
         let y = frame.y.min(toolbar.y);
@@ -335,252 +321,14 @@ impl Annotation {
         }
     }
 
-    pub fn start_stroke(&mut self, point: Point, tool: Tool, style: Style) {
-        let start = self.local(point);
-        self.live = Some(Stroke {
-            tool,
-            style,
-            start,
-            end: start,
-            points: Vec::new(),
-        });
-    }
-
-    pub fn update_stroke(&mut self, point: Point) {
-        let point = self.local(point);
-        if let Some(stroke) = &mut self.live {
-            stroke.update(point);
-        }
-    }
-
-    pub fn commit(&mut self, point: Point) -> Option<(Tool, Style)> {
-        self.update_stroke(point);
-        let stroke = self.live.take()?;
-        let used = (stroke.tool, stroke.style);
-        stroke.render(&mut self.current);
-        self.strokes.push(stroke);
-        Some(used)
-    }
-
-    pub fn cancel_gesture(&mut self) {
-        self.live = None;
-        self.pressed = None;
-    }
-
-    pub fn is_drawing(&self) -> bool {
-        self.live.is_some() || self.reframe.is_some()
-    }
-
-    pub fn has_live_stroke(&self) -> bool {
-        self.live.is_some()
-    }
-
-    pub fn undo(&mut self, frozen: &Image) -> bool {
-        if self.strokes.pop().is_none() {
-            return false;
-        }
-        self.rebuild(frozen);
-        true
-    }
-
-    fn rebuild(&mut self, frozen: &Image) {
-        self.current = frozen.crop(self.rect);
-        for stroke in &self.strokes {
-            stroke.render(&mut self.current);
-        }
-    }
-
-    pub fn frame_action(&self, point: Point) -> Option<FrameAction> {
-        self.reframe
-            .map(|drag| drag.action)
-            .or_else(|| {
-                self.handles()
-                    .into_iter()
-                    .find(|handle| handle.bars.iter().flatten().any(|bar| bar.contains(point)))
-                    .map(|handle| handle.action)
-            })
-            .or_else(|| {
-                (self.frame_bounds().contains(point) && !self.rect.contains(point))
-                    .then_some(FrameAction::Move)
-            })
-    }
-
-    pub fn start_reframe(&mut self, point: Point) -> bool {
-        let Some(action) = self.frame_action(point) else {
-            return false;
-        };
-        self.reframe = Some(Reframe {
-            action,
-            point,
-            rect: self.rect,
-        });
-        true
-    }
-
-    pub fn preview_reframe(&mut self, point: Point, frozen: &Image, screen: Rect) -> bool {
-        let Some(drag) = self.reframe else {
-            return false;
-        };
-        self.reframe_to(drag.target(point, frozen.bounds()), frozen, screen)
-    }
-
-    pub fn finish_reframe(&mut self, point: Point, frozen: &Image, screen: Rect) -> (bool, bool) {
-        let Some(drag) = self.reframe.take() else {
-            return (false, false);
-        };
-        let target = drag.target(point, frozen.bounds());
-        (target != drag.rect, self.reframe_to(target, frozen, screen))
-    }
-
-    pub fn cancel_reframe(&mut self, frozen: &Image, screen: Rect) -> bool {
-        self.reframe
-            .take()
-            .is_some_and(|drag| self.reframe_to(drag.rect, frozen, screen))
-    }
-
-    fn reframe_to(&mut self, rect: Rect, frozen: &Image, screen: Rect) -> bool {
-        if rect == self.rect {
-            return false;
-        }
-        for stroke in &mut self.strokes {
-            stroke.translate(self.rect.x - rect.x, self.rect.y - rect.y);
-        }
-        self.rect = rect;
-        self.toolbar = Toolbar::new(rect, screen);
-        self.rebuild(frozen);
-        true
-    }
-
-    fn handles(&self) -> [Handle; 8] {
-        let crop = self.rect;
-        let frame = self.frame_bounds();
-        let thickness = self.outline_px + 4;
-        let length = 15;
-        [
-            (-1, -1),
-            (0, -1),
-            (1, -1),
-            (-1, 1),
-            (0, 1),
-            (1, 1),
-            (-1, 0),
-            (1, 0),
-        ]
-        .map(|(x, y)| {
-            let w = length.min(frame.w / 3).max(1);
-            let h = length.min(frame.h / 3).max(1);
-            let tw = thickness.min(frame.w / 2);
-            let th = thickness.min(frame.h / 2);
-            let horizontal = (y != 0).then(|| Rect {
-                x: match x {
-                    -1 => frame.x,
-                    0 => crop.x + (crop.w - w) / 2,
-                    _ => frame.right() - w,
-                },
-                y: if y < 0 { frame.y } else { frame.bottom() - th },
-                w,
-                h: th,
-            });
-            let vertical = (x != 0).then(|| Rect {
-                x: if x < 0 { frame.x } else { frame.right() - tw },
-                y: match y {
-                    -1 => frame.y,
-                    0 => crop.y + (crop.h - h) / 2,
-                    _ => frame.bottom() - h,
-                },
-                w: tw,
-                h,
-            });
-            Handle {
-                action: FrameAction::Resize(x, y),
-                bars: [horizontal, vertical],
-            }
-        })
-    }
-
-    fn local(&self, point: Point) -> Point {
-        // Keep coordinates outside the crop while a captured drag is in progress.
-        // Raster clipping prevents drawing outside the image or along a clamped edge.
-        Point {
-            x: point.x - self.rect.x,
-            y: point.y - self.rect.y,
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-pub enum FrameAction {
-    Move,
-    Resize(i32, i32),
-}
-
-struct Handle {
-    action: FrameAction,
-    bars: [Option<Rect>; 2],
-}
-
-#[derive(Clone, Copy)]
-struct Reframe {
-    action: FrameAction,
-    point: Point,
-    rect: Rect,
-}
-
-impl Reframe {
-    fn target(self, point: Point, screen: Rect) -> Rect {
-        let dx = point.x - self.point.x;
-        let dy = point.y - self.point.y;
-        let rect = self.rect;
-        match self.action {
-            FrameAction::Move => Rect {
-                x: (rect.x + dx).clamp(screen.x, screen.right() - rect.w),
-                y: (rect.y + dy).clamp(screen.y, screen.bottom() - rect.h),
-                ..rect
-            },
-            FrameAction::Resize(x, y) => {
-                let left = if x < 0 {
-                    (rect.x + dx).clamp(screen.x, rect.right() - 1)
-                } else {
-                    rect.x
-                };
-                let top = if y < 0 {
-                    (rect.y + dy).clamp(screen.y, rect.bottom() - 1)
-                } else {
-                    rect.y
-                };
-                let right = if x > 0 {
-                    (rect.right() + dx).clamp(left + 1, screen.right())
-                } else {
-                    rect.right()
-                };
-                let bottom = if y > 0 {
-                    (rect.bottom() + dy).clamp(top + 1, screen.bottom())
-                } else {
-                    rect.bottom()
-                };
-                Rect {
-                    x: left,
-                    y: top,
-                    w: right - left,
-                    h: bottom - top,
-                }
-            }
-        }
+    pub fn refresh_toolbar(&mut self, screen: Rect) {
+        self.toolbar = Toolbar::new(self.session.rect(), screen);
     }
 }
 
 pub struct Toolbar {
     pub outer: Rect,
     dpi: i32,
-}
-
-fn expanded(rect: Rect, width: i32) -> Rect {
-    Rect {
-        x: rect.x - width,
-        y: rect.y - width,
-        w: rect.w + 2 * width,
-        h: rect.h + 2 * width,
-    }
 }
 
 impl Toolbar {
@@ -675,7 +423,7 @@ impl Toolbar {
         }
     }
 
-    fn paint(&self, dc: HDC, overlay: &Overlay, annotation: &Annotation) {
+    fn paint(&self, dc: HDC, overlay: &Overlay, annotation: &AnnotationView) {
         let theme = overlay.appearance.theme;
         let (panel, edge, tile, hover, active, ink, active_ink) = match theme {
             Theme::Dark => (
@@ -864,78 +612,5 @@ fn button_action(index: usize) -> Action {
         5 => Action::Undo,
         6 => Action::Save,
         _ => Action::Close,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn move_preserves_size_and_stays_on_the_frozen_desktop() {
-        let rect = Rect {
-            x: 20,
-            y: 25,
-            w: 60,
-            h: 50,
-        };
-        let drag = Reframe {
-            action: FrameAction::Move,
-            point: Point { x: 35, y: 24 },
-            rect,
-        };
-        let desktop = Rect {
-            x: 0,
-            y: 0,
-            w: 160,
-            h: 100,
-        };
-        assert_eq!(
-            drag.target(Point { x: 300, y: -50 }, desktop),
-            Rect {
-                x: 100,
-                y: 0,
-                ..rect
-            }
-        );
-    }
-
-    #[test]
-    fn edge_resize_changes_one_axis_and_corners_cannot_invert() {
-        let rect = Rect {
-            x: 20,
-            y: 25,
-            w: 60,
-            h: 50,
-        };
-        let desktop = Rect {
-            x: 0,
-            y: 0,
-            w: 160,
-            h: 100,
-        };
-        let edge = Reframe {
-            action: FrameAction::Resize(1, 0),
-            point: Point { x: 80, y: 50 },
-            rect,
-        };
-        assert_eq!(
-            edge.target(Point { x: 107, y: 0 }, desktop),
-            Rect { w: 87, ..rect }
-        );
-        let corner = Reframe {
-            action: FrameAction::Resize(-1, -1),
-            point: Point { x: 20, y: 25 },
-            rect,
-        };
-        assert_eq!(
-            corner.target(Point { x: 200, y: 200 }, desktop),
-            Rect {
-                x: 79,
-                y: 74,
-                w: 1,
-                h: 1
-            }
-        );
     }
 }

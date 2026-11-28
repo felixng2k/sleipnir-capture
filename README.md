@@ -98,6 +98,18 @@ The release executable is `target\release\SleipnirCapture.exe`. The x64 MSVC Car
 
 The tests cover image encoding, opacity blending, selection geometry, and settings. For a manual check, capture and draw, switch away and paste, move and resize a crop, save a PNG, and save a changed config while the app is running.
 
+## Portable Rust core
+
+The `sleipnir_capture` library contains crop geometry, annotation history, image
+effects, PNG encoding, and configuration parsing. Run `cargo test --lib --locked`
+to exercise the core independently of desktop integration. On a Linux host it
+uses the native Rust toolchain without the Windows SDK.
+
+The desktop application currently ships for Windows. The Windows event loop,
+capture backend, drawing, clipboard, and system integration live in
+`src/windows/`. See the [architecture guide](docs/architecture.md) for the
+boundary a future desktop backend will use.
+
 ## Project layout
 
 | Path | Purpose |

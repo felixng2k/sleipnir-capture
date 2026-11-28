@@ -2,8 +2,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
 use crate::image::{Style, Tool};
+use serde::{Deserialize, Serialize};
 
 const DEFAULT_HOTKEY: &str = "Alt+F2";
 const DEFAULT_CONFIG: &str = r##"# SleipnirCapture reloads settings after you save this file.
@@ -80,7 +80,11 @@ impl Default for SaveOptions {
 }
 
 impl SaveOptions {
-    pub fn folder(&self, executable_dir: &Path, default: impl FnOnce() -> Option<PathBuf>) -> io::Result<Option<PathBuf>> {
+    pub fn folder(
+        &self,
+        executable_dir: &Path,
+        default: impl FnOnce() -> Option<PathBuf>,
+    ) -> io::Result<Option<PathBuf>> {
         if self.directory.as_os_str().is_empty() {
             return Ok(default().filter(|path| path.is_dir()));
         }
@@ -386,7 +390,13 @@ fn parse_hotkey(name: &str) -> Option<Hotkey> {
             HotkeyKey::Function(number)
         }
     };
-    let mut hotkey = Hotkey { control: false, shift: false, alt: false, win: false, key };
+    let mut hotkey = Hotkey {
+        control: false,
+        shift: false,
+        alt: false,
+        win: false,
+        key,
+    };
     for part in modifiers.split('+') {
         let flag = match part.trim().to_ascii_lowercase().as_str() {
             "ctrl" => &mut hotkey.control,
@@ -406,6 +416,26 @@ fn parse_hotkey(name: &str) -> Option<Hotkey> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hotkey_parsing_keeps_modifiers_and_keys_platform_neutral() {
+        assert_eq!(
+            parse_hotkey(" Ctrl + Shift + f12 "),
+            Some(Hotkey {
+                control: true,
+                shift: true,
+                alt: false,
+                win: false,
+                key: HotkeyKey::Function(12),
+            }),
+        );
+        assert_eq!(
+            parse_hotkey("Alt+z").unwrap().key,
+            HotkeyKey::Alphanumeric(b'Z')
+        );
+        assert!(parse_hotkey("Alt+alt+Z").is_none());
+        assert!(parse_hotkey("F2").is_none());
+    }
 
     #[test]
     fn filename_pattern_formats_local_fields_and_rejects_paths() {

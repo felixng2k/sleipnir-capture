@@ -2,9 +2,23 @@
 
 [Back to README](../README.md)
 
-## Runtime model
+## Platform boundary
 
-The app uses one native Win32 UI thread. A hidden host window owns the notification-area icon, global hotkey, config change notifications and timers. A separate popup displays the current capture. Native callbacks put input and host events into a queue. The app drains that queue outside the callbacks and updates the session model. Painting reads the model through thread-local state.
+The `sleipnir_capture` library owns pixel operations, crop geometry, annotation
+history, PNG encoding, and TOML settings. It accepts plain Rust values for
+pixels, mouse coordinates, hotkeys, and local date and time. Each desktop
+backend supplies those values and decides how to display the image and how to
+publish it. The Windows backend also resolves the default Pictures folder and
+editor, opens native dialogs, and watches for changes to the config file.
+
+The executable selects the Windows backend at compile time. Cargo selects
+`windows-sys` only for Windows targets, and the build script links the icon only
+into the Windows MSVC executable. Run `cargo test --lib --locked` to exercise the
+shared code independently of desktop integration.
+
+## Windows runtime model
+
+The Windows backend uses one Win32 UI thread. A hidden host window owns the notification-area icon, global hotkey, config change notifications and timers. A separate popup displays the current capture. Native callbacks put input and host events into a queue. The app drains that queue outside the callbacks and updates the session model. Painting reads the model through thread-local state.
 
 ```mermaid
 flowchart LR
@@ -21,11 +35,14 @@ flowchart LR
 
 | File | Responsibilities | Entry points |
 | --- | --- | --- |
-| [`src/main.rs`](../src/main.rs) | Application coordinator. Registers the host and overlay classes, enforces single-instance startup, owns the event loop, hotkey and tray lifecycle, dispatches gestures and toolbar actions, and coordinates clipboard publication, saving, editor handoff, config reload and idle trimming. | `App::run`, `message_loop`, `start_capture`, `show_editor`, `input`, `mouse_up`, `close_overlay`, `host_proc`, `overlay_proc` |
-| [`src/overlay.rs`](../src/overlay.rs) | Capture session model and UI. Owns the frozen image, selection and annotation phases, crop, live stroke and undo history. Computes magnifier placement, resize handles, toolbar geometry and themes, and paint order. | `Overlay::finish_selection`, `Overlay::paint`, `Annotation::commit`, `Annotation::undo`, `Annotation::reframe_to`, `Toolbar` |
+| [`src/main.rs`](../src/main.rs) | Desktop entry point and target selection. | `main` |
+| [`src/lib.rs`](../src/lib.rs) | Exposes the shared annotation, image, and settings modules. | `sleipnir_capture` |
+| [`src/annotation.rs`](../src/annotation.rs) | Owns the editable crop, live stroke, resize handles, and Undo history. Reframes the crop against the frozen image provided by the desktop backend. | `Annotation::from_selection`, `commit`, `preview`, `finish_reframe`, `undo` |
 | [`src/image.rs`](../src/image.rs) | Pixel and geometry operations. Defines `Point`, `Rect`, `Image`, `Tool`, `Style` and `Stroke`. Crops and dims images, writes PNG rows, and rasterizes strokes through an antialiased coverage mask. | `Image::crop`, `Image::dimmed`, `Image::write_png`, `Stroke::render`, `Mask::blend` |
-| [`src/settings.rs`](../src/settings.rs) | TOML schema and defaults. Parses hotkeys, resolves the editor path, combines configured tool defaults with remembered styles, and writes the last-used state. | `Settings::load`, `Settings::reload`, `SavedState::record`, `SavedState::write`, `open_config` |
-| [`src/win.rs`](../src/win.rs) | Win32 integration for DPI, monitors, virtual-desktop capture, GDI drawing and buffering, window clipping, clipboard, and native dialogs. | `capture`, `publish_clipboard`, `PaintBuffer`, `set_editor_region`, `png_destination`, `choose_color` |
+| [`src/settings.rs`](../src/settings.rs) | TOML schema, portable hotkey values, filename formatting, configured paths, and the last-used state. | `Settings::load`, `Settings::reload`, `SaveOptions::filename`, `SavedState::write`, `ensure_config` |
+| [`src/windows/mod.rs`](../src/windows/mod.rs) | Win32 event loop, tray lifecycle, popup windows, input, editor handoff, config watching, and idle trimming. | `run`, `App::start_capture`, `input`, `mouse_up`, `close_overlay`, `host_proc`, `overlay_proc` |
+| [`src/windows/overlay.rs`](../src/windows/overlay.rs) | Selection and annotation views over the shared model. Owns the frozen image and computes magnifier placement, toolbar geometry and themes, and paint order. | `Overlay::finish_selection`, `Overlay::paint`, `AnnotationView`, `Toolbar` |
+| [`src/windows/win.rs`](../src/windows/win.rs) | Win32 capture, DPI, keyboard mapping, GDI painting, clipping, clipboard, native dialogs, and system paths. | `capture`, `register_hotkey`, `publish_clipboard`, `PaintBuffer`, `png_destination` |
 | [`build.rs`](../build.rs) | Build-time step for Windows MSVC. Runs the Windows SDK resource compiler on `src/sleipnir.rc`, tracks the resource and ICO as inputs, and links the resulting resource into the EXE. | `main` |
 
 The EXE icon comes from `src/sleipnir.ico` via the resource script. The notification-area icon uses the embedded `src/sleipnir-tray.png`. Changing one asset does not replace the other.
@@ -50,4 +67,13 @@ Mosaic uses the same history as the drawing tools. It replaces the pixels inside
 
 ## Selecting where to make changes
 
-Start with `main.rs` for key bindings, publishing rules and window lifecycle. Change `overlay.rs` for handles, crop interactions, tool layout and drawing previews. Change `image.rs` for rasterization or PNG pixels, `settings.rs` for configuration keys, and `win.rs` for platform-specific capture, clipboard, GDI or dialog behavior.
+Start with `annotation.rs` for crop moves, resize handles, strokes or Undo,
+`image.rs` for rasterization and PNG pixels, and `settings.rs` for configuration
+keys. Use `windows/mod.rs` for Windows input routing and window lifecycle,
+`windows/overlay.rs` for toolbar and magnifier presentation, and
+`windows/win.rs` for GDI, clipboard and native dialogs.
+
+The first Linux backend is planned for Debian on X11. It can reuse the library
+while supplying its own screen capture, selection presentation, input, and
+clipboard. Wayland can then reuse the same editing model with its own desktop
+integration. The Windows backend stays independently buildable throughout.
