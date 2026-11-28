@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-Hant-HK">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="SleipnirCapture，免費的 Windows 截圖及標註工具。">
+<title>SleipnirCapture｜免費 Windows 截圖工具</title>
+<link rel="icon" href="tray-icon.png" type="image/png">
+<style>
+:root {color-scheme:dark;--bg:#080f20;--panel:#101d33;--fg:#f1f6ff;--muted:#b6c7df;--accent:#65e9ff;--line:#28405f}
+* {box-sizing:border-box}
+body {margin:0;color:var(--fg);background:var(--bg);font:1rem/1.7 "Segoe UI","Microsoft JhengHei",system-ui,sans-serif}
+a {color:var(--accent)}
+a:focus-visible {outline:2px solid var(--accent);outline-offset:5px}
+.wrap {width:min(1110px,calc(100% - 40px));margin-inline:auto}
+.top {background:radial-gradient(ellipse at 80% 22%,#153961,transparent 60%),var(--bg)}
+header,footer {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;padding-block:1.25rem}
+header {border-bottom:1px solid var(--line)}
+.brand,nav {display:flex;align-items:center;gap:1rem}
+.brand {font-weight:750}
+nav {flex-wrap:wrap}
+nav a {color:var(--muted);text-decoration:none}
+nav a:hover {color:var(--accent)}
+.hero {display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(1.75rem,6vw,5rem);padding-block:clamp(2.5rem,7vw,5.5rem)}
+h1,h2,h3,p {margin-top:0}
+h1 {font-size:clamp(2.55rem,6vw,5.25rem);line-height:1.13;letter-spacing:-.06em;margin-bottom:1.25rem}
+h1 span {display:block;color:var(--accent)}
+h2 {font-size:clamp(1.7rem,4vw,2.6rem);margin-bottom:.8rem}
+h3 {font-size:1.15rem;margin-bottom:.4rem}
+p,li,td {color:var(--muted)}
+.lead {font-size:1.125rem;max-width:34ch}
+.download {display:inline-flex;align-items:center;min-height:54px;padding:.7rem 1.4rem;border-radius:10px;background:var(--accent);color:#04172b;text-decoration:none;font-weight:750}
+.download:hover {background:#abf5ff}
+.highlights {display:flex;flex-wrap:wrap;gap:.6rem;list-style:none;padding:0;margin:1rem 0 0}
+.highlights li {padding:.2rem .65rem;border:1px solid var(--line);border-radius:5px;color:var(--fg);font-size:.875rem}
+.logo {display:block;width:min(100%,500px);height:auto;justify-self:center;border-radius:22%;filter:drop-shadow(0 18px 32px #020713a0)}
+.band {border-top:1px solid var(--line);padding-block:clamp(2rem,5vw,3.5rem)}
+.steps {display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem;list-style:none;padding:0;margin:0}
+.steps li {background:var(--panel);padding:1.25rem;border:1px solid var(--line);border-radius:12px}
+.steps h3 {color:var(--fg)}
+.steps p {margin:0}
+.content-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.5rem 2.75rem}
+.content-grid ul {padding-inline-start:1.25rem}
+.content-grid li + li {margin-top:.55rem}
+table {border-collapse:collapse;width:100%;text-align:left}
+th,td {padding:.55rem .5rem;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+code,kbd,pre {font-family:Consolas,monospace}
+code,kbd {color:var(--fg)}
+kbd {white-space:nowrap}
+details {margin-top:1.3rem;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:.8rem 1rem}
+summary {cursor:pointer;font-weight:700}
+pre {overflow:auto;margin-bottom:0;color:var(--accent)}
+footer {border-top:1px solid var(--line);color:var(--muted)}
+@media(max-width:720px){.hero,.steps,.content-grid{grid-template-columns:1fr}.logo{width:min(100%,360px)}}
+</style>
+</head>
+<body>
+<div class="top">
+<header class="wrap">
+  <div class="brand"><img src="tray-icon.png" width="40" height="40" alt="">SleipnirCapture</div>
+  <nav aria-label="頁面導覽"><a href="#guide">用法</a><a href="#settings">設定</a></nav>
+</header>
+<main class="wrap">
+<section class="hero" aria-labelledby="headline">
+  <div>
+    <h1 id="headline">一鍵截圖<span>即畫即貼</span></h1>
+    <p class="lead">用快捷鍵擷取畫面，放開滑鼠就可以畫箭頭、加馬賽克，或者直接貼到聊天和文件。</p>
+    <a class="download" href="SleipnirCapture.exe" download>下載 Windows x64 測試版</a>
+    <ul class="highlights"><li>免安裝</li><li>待機記憶體佔用少於 1 MB</li></ul>
+  </div>
+  <img class="logo" src="sleipnircapture-logo.webp" width="640" height="640" alt="SleipnirCapture 的藍色八足馬標誌">
+</section>
+<section class="band" id="guide" aria-labelledby="guide-title">
+  <h2 id="guide-title">截圖、標註、貼上</h2>
+  <ol class="steps">
+    <li><h3>擷取畫面</h3><p>開啟 EXE 後，按 <kbd>Alt + F2</kbd>，或點一下系統匣圖示，再拖曳選取範圍。</p></li>
+    <li><h3>放開滑鼠就可以畫</h3><p>在虛線框內直接標註。可畫橢圓、矩形、箭頭或手繪筆跡，也可加馬賽克。</p></li>
+    <li><h3>貼到其他 App</h3><p>每完成一筆，剪貼簿就會更新。切回聊天、文件或其他 App，再按 <kbd>Ctrl + V</kbd>。</p></li>
+  </ol>
+</section>
+<section class="band" aria-labelledby="tools-title">
+  <h2 id="tools-title">擷取與標註工具</h2>
+  <div class="content-grid">
+    <ul>
+      <li><strong>精準選取</strong>。拖曳時，放大鏡會顯示螢幕的實體像素座標和 RGB 色值。</li>
+      <li><strong>移動或調整截圖範圍</strong>。拖曳虛線框可移動範圍，拖曳較粗的邊線或角位可縮放。標註會留在原本的螢幕位置。</li>
+      <li><strong>即時調整筆觸</strong>。點選工具列上的顏色、線寬或不透明度可直接調整，右鍵點工具可開啟完整樣式選項。</li>
+      <li><strong>馬賽克</strong>。按 <kbd>Alt + 5</kbd>，拖曳框選要像素化嘅範圍。工具列嘅 Block size 可調整方塊大小。</li>
+      <li><strong>輸出 PNG 或交給外部編輯器</strong>。可設定另存時嘅預設資料夾同檔名。按 <kbd>E</kbd> 預設用 Windows Paint 開啟已標註嘅裁切圖，也可指定其他編輯器。</li>
+      <li><strong>系統匣操作</strong>。左鍵開始截圖，右鍵選單可開啟設定、查看目前截圖快捷鍵或退出。勾選 Auto start when Windows start，程式就會隨 Windows 啟動。</li>
+    </ul>
+    <table aria-label="快捷鍵">
+      <thead><tr><th scope="col">快捷鍵</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>Alt + F2</kbd></td><td>開始截圖（可修改）</td></tr>
+        <tr><td><kbd>Alt + 1</kbd> 至 <kbd>Alt + 4</kbd></td><td>依次切換橢圓、矩形、箭頭、手繪筆</td></tr>
+        <tr><td><kbd>Alt + 5</kbd></td><td>馬賽克</td></tr>
+        <tr><td><kbd>C</kbd></td><td>調整目前工具的顏色、線寬及不透明度</td></tr>
+        <tr><td><kbd>Ctrl + Z</kbd></td><td>復原上一筆並更新剪貼簿</td></tr>
+        <tr><td><kbd>Ctrl + S</kbd></td><td>另存 PNG，成功儲存後關閉截圖</td></tr>
+        <tr><td><kbd>E</kbd></td><td>用外部編輯器開啟已標註的 PNG</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>取消選取或關閉標註畫面</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="band" id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">自訂 config.toml</h2>
+  <p>右鍵點系統匣圖示，選 <strong>Config</strong>。程式會在 EXE 同一資料夾建立並開啟 <code>config.toml</code>。儲存後會自動重新載入，外觀設定在下次截圖生效。遇到無效檔案或無法註冊的新快捷鍵，程式會沿用上一次有效的設定。</p>
+  <table aria-label="設定欄位及預設值">
+    <thead><tr><th scope="col">欄位</th><th scope="col">可設定的內容</th><th scope="col">預設值</th></tr></thead>
+    <tbody>
+      <tr><td><code>hotkey</code></td><td>全域截圖快捷鍵。至少一個修飾鍵（Ctrl、Shift、Alt、Win），再加 A–Z、0–9 或 F1–F24。</td><td><code>Alt+F2</code></td></tr>
+      <tr><td><code>editor.path</code></td><td>外部編輯器的 EXE 路徑，可用絕對路徑或相對於 SleipnirCapture EXE 的路徑。留空會使用 Windows Paint。</td><td>空白</td></tr>
+      <tr><td><code>save.directory</code></td><td>另存視窗嘅起始資料夾。留空使用 Windows 圖片資料夾。相對路徑以 EXE 所在位置為準，指定資料夾須已存在。</td><td>空白</td></tr>
+      <tr><td><code>save.filename_pattern</code></td><td>另存 PNG 嘅預設檔名，可用本機日期時間代號。</td><td><code>yyyy-MM-dd-HHmmss.png</code></td></tr>
+      <tr><td><code>appearance.dim_percent</code></td><td>截圖時的遮罩深淺。0 為不變暗，100 為全黑。</td><td><code>75</code></td></tr>
+      <tr><td><code>appearance.theme</code></td><td>介面主題。<code>dark</code>、<code>light</code> 或 <code>grey</code>。</td><td><code>dark</code></td></tr>
+      <tr><td><code>appearance.outline_px</code></td><td>選取框線寬，1–12 實體像素。</td><td><code>3</code></td></tr>
+      <tr><td><code>color</code></td><td>工具顏色，格式為 <code>#RRGGBB</code>。</td><td><code>#F5233E</code></td></tr>
+      <tr><td><code>width</code></td><td>工具筆觸寬度，1–32 像素。</td><td><code>3</code></td></tr>
+      <tr><td><code>opacity</code></td><td>工具筆觸的不透明度，1–100%。</td><td><code>100</code></td></tr>
+      <tr><td><code>mosaic.width</code></td><td>馬賽克方塊大小，2–32 像素。</td><td><code>12</code></td></tr>
+    </tbody>
+  </table>
+  <p style="margin-top:1rem">檔名代號區分大小寫。<code>yyyy</code> 年、<code>MM</code> 月、<code>dd</code> 日、<code>HH</code> 小時（24 小時制）、<code>mm</code> 分、<code>ss</code> 秒。</p>
+  <p>橢圓、矩形、箭頭同手繪筆可各自設定 <code>color</code>、<code>width</code> 和 <code>opacity</code>。程式會把各工具上次畫圖用的樣式存入 <code>state.toml</code>，並優先套用。退出程式後移除 <code>state.toml</code>，下次啟動便會重新使用 <code>config.toml</code> 的預設樣式。</p>
+  <details><summary>展開完整預設設定範例</summary><pre><code># SleipnirCapture reloads settings after you save this file.
+# Modifiers: Ctrl, Shift, Alt, Win. Keys: A-Z, 0-9, F1-F24.
+hotkey = "Alt+F2"
+
+# Press E after selecting. Leave path empty to use Windows Paint.
+[editor]
+path = ""
+
+[save]
+# Empty uses Windows Pictures. Relative folders start beside the EXE.
+directory = ""
+# Local time. Tokens: yyyy = year, MM = month, dd = day,
+# HH = hour (24-hour), mm = minute, ss = second. Other characters are literal.
+filename_pattern = "yyyy-MM-dd-HHmmss.png"
+
+[appearance]
+dim_percent = 75 # 0–100, from undimmed to black
+theme = "dark" # dark, light, or grey
+outline_px = 3 # 1–12 physical pixels
+
+[ellipse]
+color = "#F5233E"
+width = 3
+opacity = 100
+
+[rectangle]
+color = "#F5233E"
+width = 3
+opacity = 100
+
+[arrow]
+color = "#F5233E"
+width = 3
+opacity = 100
+
+[pen]
+color = "#F5233E"
+width = 3
+opacity = 100
+
+[mosaic]
+width = 12 # Block size in pixels.</code></pre></details>
+</section>
+</main>
+</div>
+<footer class="wrap">
+  <span>Copyright © 2026 SleipnirCapture</span>
+  <nav aria-label="專案連結"><span>GitHub（網址待補）</span><!-- Add the Facebook link here when available. --></nav>
+</footer>
+</body>
+</html>
