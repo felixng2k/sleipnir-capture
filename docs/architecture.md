@@ -11,8 +11,8 @@ backend supplies those values and decides how to display the image and how to
 publish it. The Windows backend also resolves the default Pictures folder and
 editor, opens native dialogs, and watches for changes to the config file.
 
-The executable selects the Windows backend at compile time. Cargo selects
-`windows-sys` only for Windows targets, and the build script links the icon only
+The executable selects the desktop backend at compile time. Cargo selects
+`windows-sys` for Windows and `x11rb` for Linux. The build script links the icon only
 into the Windows MSVC executable. Run `cargo test --lib --locked` to exercise the
 shared code independently of desktop integration.
 
@@ -40,8 +40,9 @@ flowchart LR
 | [`src/annotation.rs`](../src/annotation.rs) | Owns the editable crop, live stroke, resize handles, and Undo history. Reframes the crop against the frozen image provided by the desktop backend. | `Annotation::from_selection`, `commit`, `preview`, `finish_reframe`, `undo` |
 | [`src/image.rs`](../src/image.rs) | Pixel and geometry operations. Defines `Point`, `Rect`, `Image`, `Tool`, `Style` and `Stroke`. Crops and dims images, writes PNG rows, and rasterizes strokes through an antialiased coverage mask. | `Image::crop`, `Image::dimmed`, `Image::write_png`, `Stroke::render`, `Mask::blend` |
 | [`src/settings.rs`](../src/settings.rs) | TOML schema, portable hotkey values, filename formatting, configured paths, and the last-used state. | `Settings::load`, `Settings::reload`, `SaveOptions::filename`, `SavedState::write`, `ensure_config` |
+| [`src/capture_ui.rs`](../src/capture_ui.rs) | Shared capture toolbar layout, icons, themes, and style options. | `Toolbar::new`, `Toolbar::action`, `Palette::new`, `icon` |
 | [`src/windows/mod.rs`](../src/windows/mod.rs) | Win32 event loop, tray lifecycle, popup windows, input, editor handoff, config watching, and idle trimming. | `run`, `App::start_capture`, `input`, `mouse_up`, `close_overlay`, `host_proc`, `overlay_proc` |
-| [`src/windows/overlay.rs`](../src/windows/overlay.rs) | Selection and annotation views over the shared model. Owns the frozen image and computes magnifier placement, toolbar geometry and themes, and paint order. | `Overlay::finish_selection`, `Overlay::paint`, `AnnotationView`, `Toolbar` |
+| [`src/windows/overlay.rs`](../src/windows/overlay.rs) | Selection and annotation views over the shared model. Owns the frozen image and handles Windows monitor placement and painting. | `Overlay::finish_selection`, `Overlay::paint`, `AnnotationView` |
 | [`src/windows/win.rs`](../src/windows/win.rs) | Win32 capture, DPI, keyboard mapping, GDI painting, clipping, clipboard, native dialogs, and system paths. | `capture`, `register_hotkey`, `publish_clipboard`, `PaintBuffer`, `png_destination` |
 | [`build.rs`](../build.rs) | Build-time step for Windows MSVC. Runs the Windows SDK resource compiler on `src/sleipnir.rc`, tracks the resource and ICO as inputs, and links the resulting resource into the EXE. | `main` |
 
@@ -73,7 +74,27 @@ keys. Use `windows/mod.rs` for Windows input routing and window lifecycle,
 `windows/overlay.rs` for toolbar and magnifier presentation, and
 `windows/win.rs` for GDI, clipboard and native dialogs.
 
-The first Linux backend is planned for Debian on X11. It can reuse the library
-while supplying its own screen capture, selection presentation, input, and
-clipboard. Wayland can then reuse the same editing model with its own desktop
-integration. The Windows backend stays independently buildable throughout.
+## Linux X11 runtime
+
+`src/linux/mod.rs` owns the X11 event loop and maps root coordinates into the
+shared annotation model. `display.rs` reads the root window, converts the
+server's pixel format, and paints into pixmaps before presenting the frame. While
+the user draws, the overlay copies just the crop and keeps the toolbar visible.
+`src/capture_ui.rs` supplies both platforms with the toolbar layout, icon paths,
+theme colors, and style choices. Linux draws it with `toolbar.rs` and handles
+the palette and context menus in `menu.rs`.
+`keys.rs` resolves the configured hotkey using the X11 keyboard map.
+`clipboard.rs` serves PNG and BMP through X11 selections from a helper process
+that can outlive the capture overlay. `output.rs` requests a file path through the
+desktop portal with Zenity as a fallback, saves PNGs,
+and opens configured editors. `tray.rs` connects to the X11 tray manager and
+handles the notification-area menu.
+
+## Linux Wayland runtime
+
+The optional `wayland` Cargo feature adds the GTK 4 editor in
+`src/linux/wayland.rs`. The Linux entry point selects it in a Wayland session.
+The editor requests the screenshot through XDG Desktop Portal, previews the
+image on a GTK drawing area, and sends edits through the shared `Annotation`
+model. It uses GDK for the Wayland clipboard and the shared Linux save workflow
+for the file chooser and PNG encoding.

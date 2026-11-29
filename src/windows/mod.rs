@@ -27,7 +27,8 @@ use sleipnir_capture::annotation::FrameAction;
 use sleipnir_capture::image::{self, Point, Rect, Tool};
 use sleipnir_capture::settings::Settings;
 
-use overlay::{Action, Overlay, Phase, StyleControl};
+use crate::capture_ui::{Action, MOSAIC_WIDTHS, OPACITIES, StyleControl, WIDTHS};
+use overlay::{Overlay, Phase};
 
 const NAME: &str = "SleipnirCapture";
 const OVERLAY_CLASS: &str = "SleipnirCapture.Overlay";
@@ -54,9 +55,6 @@ const STARTUP: u32 = 5;
 const COLOR: u32 = 10;
 const WIDTH: u32 = 100;
 const OPACITY: u32 = 200;
-const WIDTHS: [u8; 8] = [1, 2, 3, 4, 6, 8, 12, 16];
-const MOSAIC_WIDTHS: [u8; 7] = [2, 4, 8, 12, 16, 24, 32];
-const OPACITIES: [u8; 6] = [10, 25, 50, 75, 90, 100];
 
 thread_local! {
     static VIEW: RefCell<Option<Overlay>> = const { RefCell::new(None) };

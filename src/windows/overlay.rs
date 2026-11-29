@@ -7,23 +7,16 @@ use windows_sys::Win32::Graphics::Gdi::*;
 use super::win;
 use sleipnir_capture::annotation::Annotation;
 use sleipnir_capture::image::{Image, Point, Rect, Style, Tool};
-use sleipnir_capture::settings::{Appearance, Theme};
+use sleipnir_capture::settings::Appearance;
 
-const BACKGROUND: u32 = 0x161C24;
+use crate::capture_ui::{
+    ACCENT, Action, BACKGROUND, BUTTONS, Icon, MOSAIC_TILES, Palette, StyleControl, Toolbar,
+    button_action, icon,
+};
+
 const EDGE: u32 = 0x414E60;
 const TEXT: u32 = 0xEDF4FF;
 const MUTED: u32 = 0xAABBD0;
-const ACCENT: u32 = 0x55D6CC;
-const BUTTONS: [&str; 8] = [
-    "Ellipse  ·  Alt+1",
-    "Rectangle  ·  Alt+2",
-    "Arrow  ·  Alt+3",
-    "Pen  ·  Alt+4",
-    "Mosaic  ·  Alt+5",
-    "Undo  ·  Ctrl+Z",
-    "Save PNG  ·  Ctrl+S",
-    "Close  ·  Esc",
-];
 
 pub struct Overlay {
     pub screen: Rect,
@@ -48,23 +41,6 @@ pub struct AnnotationView {
     pub session: Annotation,
     pub toolbar: Toolbar,
     pub pressed: Option<Action>,
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Action {
-    Tool(Tool),
-    Undo,
-    Save,
-    Close,
-    Style(StyleControl),
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum StyleControl {
-    All,
-    Color,
-    Width,
-    Opacity,
 }
 
 impl Overlay {
@@ -108,7 +84,7 @@ impl Overlay {
         ) else {
             return false;
         };
-        let toolbar = Toolbar::new(session.rect(), self.screen);
+        let toolbar = toolbar_for(session.rect(), self.screen);
         self.phase = Phase::Annotate(AnnotationView {
             session,
             toolbar,
@@ -322,120 +298,32 @@ impl AnnotationView {
     }
 
     pub fn refresh_toolbar(&mut self, screen: Rect) {
-        self.toolbar = Toolbar::new(self.session.rect(), screen);
+        self.toolbar = toolbar_for(self.session.rect(), screen);
     }
 }
 
-pub struct Toolbar {
-    pub outer: Rect,
-    dpi: i32,
+fn toolbar_for(selection: Rect, screen: Rect) -> Toolbar {
+    let corner = Point {
+        x: screen.x + selection.right() - 1,
+        y: screen.y + selection.bottom() - 1,
+    };
+    let (mut work, dpi) = win::monitor(corner, true);
+    work.x -= screen.x;
+    work.y -= screen.y;
+    Toolbar::new(selection, work, dpi)
 }
 
 impl Toolbar {
-    fn new(selection: Rect, screen: Rect) -> Self {
-        let corner = Point {
-            x: screen.x + selection.right() - 1,
-            y: screen.y + selection.bottom() - 1,
-        };
-        let (mut work, dpi) = win::monitor(corner, true);
-        work.x -= screen.x;
-        work.y -= screen.y;
-        let mut toolbar = Self {
-            outer: Rect::default(),
-            dpi,
-        };
-        let margin = toolbar.scale(8);
-        let wanted = toolbar.scale(BUTTONS.len() as i32 * 34 + 12);
-        let w = wanted.min(work.w);
-        let h = toolbar.scale(65).min(work.h);
-        let x = (selection.right() - w).clamp(work.x, work.right() - w);
-        let below = selection.bottom() + margin;
-        let above = selection.y - margin - h;
-        let y = if below + h <= work.bottom() {
-            below
-        } else if above >= work.y {
-            above
-        } else {
-            selection.bottom() - h - margin
-        }
-        .clamp(work.y, work.bottom() - h);
-        toolbar.outer = Rect { x, y, w, h };
-        toolbar
-    }
-
-    pub fn style_rect(&self, control: StyleControl) -> Rect {
-        let gap = self.scale(6);
-        let y = self.outer.y + self.scale(39);
-        let row = Rect {
-            x: self.outer.x + gap,
-            y,
-            w: self.outer.w - 2 * gap,
-            h: self.outer.bottom() - gap - y,
-        };
-        let (start, end) = match control {
-            StyleControl::All => (0, 100),
-            StyleControl::Color => (0, 44),
-            StyleControl::Width => (44, 71),
-            StyleControl::Opacity => (71, 100),
-        };
-        let left = row.w * start / 100;
-        Rect {
-            x: row.x + left,
-            w: row.w * end / 100 - left,
-            ..row
-        }
-    }
-
-    pub fn action(&self, point: Point, tool: Tool) -> Option<Action> {
-        if tool == Tool::Mosaic && self.style_rect(StyleControl::All).contains(point) {
-            return Some(Action::Style(StyleControl::Width));
-        }
-        for control in [
-            StyleControl::Color,
-            StyleControl::Width,
-            StyleControl::Opacity,
-        ] {
-            if self.style_rect(control).contains(point) {
-                return Some(Action::Style(control));
-            }
-        }
-        BUTTONS
-            .iter()
-            .enumerate()
-            .find_map(|(i, _)| self.button(i).contains(point).then(|| button_action(i)))
-    }
-
-    fn scale(&self, pixels: i32) -> i32 {
-        pixels * self.dpi / 96
-    }
-
-    fn button(&self, index: usize) -> Rect {
-        let padding = self.scale(6);
-        let actual_width = self.outer.w - 2 * padding;
-        let count = BUTTONS.len() as i32;
-        let left = index as i32 * actual_width / count;
-        let right = (index as i32 + 1) * actual_width / count;
-        Rect {
-            x: self.outer.x + padding + left,
-            y: self.outer.y + padding,
-            w: right - left - self.scale(2),
-            h: self.scale(32),
-        }
-    }
-
     fn paint(&self, dc: HDC, overlay: &Overlay, annotation: &AnnotationView) {
-        let theme = overlay.appearance.theme;
-        let (panel, edge, tile, hover, active, ink, active_ink) = match theme {
-            Theme::Dark => (
-                0x161C24, 0x8998AC, 0x262F3A, 0x3D4D61, 0x24555B, 0xEDF4FF, 0x93F6EC,
-            ),
-            Theme::Light => (
-                0xF5F7FA, 0x627185, 0xE0E7EF, 0xCDD9E8, 0xB8E8E3, 0x172536, 0x08454D,
-            ),
-            Theme::Grey => (
-                0xCDD1D5, 0x515A63, 0xE4E7EA, 0xF5F6F7, 0x526370, 0x232B33, 0xFFFFFF,
-            ),
-        };
+        let Palette {
+            panel,
+            edge,
+            tile,
+            hover,
+            active,
+            ink,
+            active_ink,
+        } = Palette::new(overlay.appearance.theme);
         win::fill(dc, self.outer, panel);
         win::outline(dc, self.outer, edge);
         let mut hovered_label = None;
@@ -554,26 +442,22 @@ fn draw_icon(dc: HDC, button: Rect, size: i32, action: Action, color: u32) {
     unsafe {
         let pen = CreatePen(PS_SOLID, (size / 9).max(1), win::rgb(color));
         let old_pen = SelectObject(dc, pen);
-        match action {
-            Action::Tool(Tool::Ellipse) => {
+        match icon(action) {
+            Icon::Ellipse => {
                 let brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
                 let a = point((1, 3));
                 let b = point((17, 15));
                 Ellipse(dc, a.x, a.y, b.x, b.y);
                 SelectObject(dc, brush);
             }
-            Action::Tool(Tool::Rectangle) => line(&[(2, 3), (16, 3), (16, 15), (2, 15), (2, 3)]),
-            Action::Tool(Tool::Arrow) => {
-                line(&[(2, 15), (15, 3)]);
-                line(&[(8, 3), (15, 3), (15, 10)]);
+            Icon::Paths(paths) => {
+                for path in paths {
+                    line(path);
+                }
             }
-            Action::Tool(Tool::Pen) => {
-                line(&[(2, 16), (7, 15), (16, 6), (12, 2), (3, 11), (2, 16)]);
-                line(&[(10, 4), (14, 8)]);
-            }
-            Action::Tool(Tool::Mosaic) => {
-                for (left, top) in [(2, 2), (11, 2), (6, 6), (2, 11), (11, 11)] {
-                    let p = point((left, top));
+            Icon::Mosaic => {
+                for tile in MOSAIC_TILES {
+                    let p = point(tile);
                     win::fill(
                         dc,
                         Rect {
@@ -586,31 +470,8 @@ fn draw_icon(dc: HDC, button: Rect, size: i32, action: Action, color: u32) {
                     );
                 }
             }
-            Action::Undo => {
-                line(&[(7, 3), (2, 8), (7, 12)]);
-                line(&[(2, 8), (12, 8), (15, 10), (16, 13), (15, 16)]);
-            }
-            Action::Save => {
-                line(&[(9, 1), (9, 12)]);
-                line(&[(5, 8), (9, 12), (13, 8)]);
-                line(&[(2, 12), (2, 16), (16, 16), (16, 12)]);
-            }
-            Action::Close => {
-                line(&[(3, 3), (15, 15)]);
-                line(&[(3, 15), (15, 3)]);
-            }
-            Action::Style(_) => {}
         }
         SelectObject(dc, old_pen);
         DeleteObject(pen);
-    }
-}
-
-fn button_action(index: usize) -> Action {
-    match index {
-        0..=4 => Action::Tool(Tool::ALL[index]),
-        5 => Action::Undo,
-        6 => Action::Save,
-        _ => Action::Close,
     }
 }

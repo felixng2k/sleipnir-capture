@@ -6,16 +6,19 @@ use crate::image::{Style, Tool};
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_HOTKEY: &str = "Alt+F2";
-const DEFAULT_CONFIG: &str = r##"# SleipnirCapture reloads settings after you save this file.
+const DEFAULT_CONFIG: &str = r##"# On Windows, settings reload when you save this file.
+# On Linux, restart SleipnirCapture to apply changes.
 # Modifiers: Ctrl, Shift, Alt, Win. Keys: A-Z, 0-9, F1-F24.
 hotkey = "Alt+F2"
 
-# Press E after selecting. Leave path empty to use Windows Paint.
+# Press E after selecting to open this executable with the PNG.
+# An empty path uses Paint on Windows. On Linux, set your editor's path.
 [editor]
 path = ""
 
 [save]
-# Empty uses Windows Pictures. Relative folders start beside the EXE.
+# Empty uses the system Pictures folder.
+# Relative folders start beside the EXE on Windows or beside this file on Linux.
 directory = ""
 # Local time. Tokens: yyyy = year, MM = month, dd = day,
 # HH = hour (24-hour), mm = minute, ss = second. Other characters are literal.
@@ -63,7 +66,7 @@ struct Config {
 
 const DEFAULT_FILENAME_PATTERN: &str = "yyyy-MM-dd-HHmmss.png";
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(default)]
 pub struct SaveOptions {
     directory: PathBuf,

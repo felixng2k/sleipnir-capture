@@ -2,10 +2,14 @@
 name = "SleipnirCapture"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85"
 publish = false
 
 [lib]
 name = "sleipnir_capture"
+
+[features]
+wayland = ["dep:gtk4"]
 
 [dependencies]
 png = "0.18"
@@ -30,6 +34,12 @@ windows-sys = { version = "0.61.2", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.11", default-features = false, features = ["async-std"] }
+gtk4 = { version = "0.9", optional = true }
+pollster = "0.4"
+x11rb = { version = "0.13.2", features = ["image", "shape"] }
 
 [profile.release]
 lto = "thin"
