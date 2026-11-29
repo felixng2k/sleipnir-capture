@@ -25,6 +25,8 @@ nav a:hover {color:var(--accent)}
 h1,h2,h3,p {margin-top:0}
 h1 {font-size:clamp(2.55rem,6vw,5.25rem);line-height:1.13;letter-spacing:-.06em;margin-bottom:1.25rem}
 h1 span {display:block;color:var(--accent)}
+.hero-title {font-size:clamp(2.55rem,6vw,5.25rem);line-height:1.13;letter-spacing:-.06em;margin-bottom:1.25rem}
+.hero-title span {display:block;color:var(--accent)}
 h2 {font-size:clamp(1.7rem,4vw,2.6rem);margin-bottom:.8rem}
 h3 {font-size:1.15rem;margin-bottom:.4rem}
 p,li,td {color:var(--muted)}
@@ -38,6 +40,8 @@ p,li,td {color:var(--muted)}
 .steps {display:grid;grid-template-columns:repeat(3,1fr);gap:1.5rem;list-style:none;padding:0;margin:0}
 .steps li {background:var(--panel);padding:1.25rem;border:1px solid var(--line);border-radius:12px}
 .steps h3 {color:var(--fg)}
+.steps h4 {color:var(--fg);font-size:1.15rem;margin:0 0 .4rem}
+#english .band > h3 {font-size:clamp(1.7rem,4vw,2.6rem);margin-bottom:.8rem}
 .steps p {margin:0}
 .content-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.5rem 2.75rem}
 .content-grid ul {padding-inline-start:1.25rem}
@@ -58,7 +62,7 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
 <div class="top">
 <header class="wrap">
   <div class="brand"><img src="site/tray-icon.png" width="40" height="40" alt="">SleipnirCapture</div>
-  <nav aria-label="頁面導覽"><a href="#guide">用法</a><a href="#linux">Linux X11</a><a href="#settings">Windows 設定</a></nav>
+  <nav aria-label="頁面導覽"><a href="#guide">用法</a><a href="#linux">Linux X11</a><a href="#settings">Windows 設定</a><a href="#english" lang="en">English</a></nav>
 </header>
 <main class="wrap">
 <section class="hero" aria-labelledby="headline">
@@ -67,11 +71,24 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
     <p class="lead">用快捷鍵擷取畫面，放開滑鼠就可以畫箭頭、加馬賽克，或者直接貼到聊天和文件。</p>
     <div class="downloads">
       <a class="download" href="https://github.com/felixng2k/sleipnir-capture/releases/download/0.80/SleipnirCapture-v0.80-windows-x64.exe">下載 Windows x64</a>
-      <a class="download" href="https://github.com/felixng2k/sleipnir-capture/releases/download/0.80/SleipnirCapture-v0.80-linux-x11-x86_64">下載 Linux X11 x86_64</a>
     </div>
+    <ul>
+      <li><strong>免安裝。</strong> 下載後直接開啟 EXE。</li>
+      <li><strong>輕量待機。</strong> 平時留在系統匣，按快捷鍵就能開始截圖。</li>
+      <li><strong>框選、即畫即貼。</strong> 放開滑鼠便可在選區內標註，然後直接貼到聊天或文件，省去另存和開啟編輯器的步驟。</li>
+    </ul>
     <p class="download-note"><a href="https://github.com/felixng2k/sleipnir-capture/releases/tag/0.80">版本 0.80</a> · Intel / AMD 64 位元</p>
   </div>
   <img class="logo" src="site/sleipnircapture-logo.webp" width="640" height="640" alt="SleipnirCapture 的藍色八足馬標誌">
+</section>
+<section class="band" id="linux" aria-labelledby="linux-title">
+  <h2 id="linux-title">Linux X11 版</h2>
+  <p><a class="download" href="https://github.com/felixng2k/sleipnir-capture/releases/download/0.80/SleipnirCapture-v0.80-linux-x11-x86_64">下載 Linux X11 x86_64</a></p>
+  <p>適用於 Intel 或 AMD x86_64 電腦，請在 X11 桌面工作階段執行。下載的是執行檔。請在存放檔案的資料夾開啟終端機，執行下面兩行：</p>
+  <pre><code>chmod +x SleipnirCapture-v0.80-linux-x11-x86_64
+./SleipnirCapture-v0.80-linux-x11-x86_64</code></pre>
+  <p>按終端機顯示的快捷鍵開始截圖。若 <kbd>Alt + F2</kbd> 已被佔用，程式會嘗試 <kbd>Ctrl + Shift + F2</kbd>。亦可加上 <code>--capture</code> 即時截圖。</p>
+  <p>設定檔預設在 <code>~/.config/sleipnir-capture/config.toml</code>，修改後請重開程式。<kbd>Ctrl + S</kbd> 優先使用桌面的檔案選擇器，亦可使用已安裝的 <code>zenity</code> 作後備。</p>
 </section>
 <section class="band" id="guide" aria-labelledby="guide-title">
   <h2 id="guide-title">截圖、標註、貼上</h2>
@@ -80,14 +97,6 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
     <li><h3>放開滑鼠就可以畫</h3><p>在虛線框內直接標註。可畫橢圓、矩形、箭頭或手繪筆跡，也可加馬賽克。</p></li>
     <li><h3>貼到其他 App</h3><p>每完成一筆，剪貼簿就會更新。切回聊天、文件或其他 App，再按 <kbd>Ctrl + V</kbd>。</p></li>
   </ol>
-</section>
-<section class="band" id="linux" aria-labelledby="linux-title">
-  <h2 id="linux-title">Linux X11 版</h2>
-  <p>適用於 Intel 或 AMD x86_64 電腦，請在 X11 桌面工作階段執行。下載的是執行檔。請在存放檔案的資料夾開啟終端機，執行下面兩行：</p>
-  <pre><code>chmod +x SleipnirCapture-v0.80-linux-x11-x86_64
-./SleipnirCapture-v0.80-linux-x11-x86_64</code></pre>
-  <p>按終端機顯示的快捷鍵開始截圖。若 <kbd>Alt + F2</kbd> 已被佔用，程式會嘗試 <kbd>Ctrl + Shift + F2</kbd>。亦可加上 <code>--capture</code> 即時截圖。</p>
-  <p>設定檔預設在 <code>~/.config/sleipnir-capture/config.toml</code>，修改後請重開程式。<kbd>Ctrl + S</kbd> 優先使用桌面的檔案選擇器，亦可使用已安裝的 <code>zenity</code> 作後備。</p>
 </section>
 <section class="band" aria-labelledby="tools-title">
   <h2 id="tools-title">擷取與標註工具</h2>
@@ -136,7 +145,7 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
   </table>
   <p style="margin-top:1rem">檔名代號區分大小寫。<code>yyyy</code> 年、<code>MM</code> 月、<code>dd</code> 日、<code>HH</code> 小時（24 小時制）、<code>mm</code> 分、<code>ss</code> 秒。</p>
   <p>橢圓、矩形、箭頭同手繪筆可各自設定 <code>color</code>、<code>width</code> 和 <code>opacity</code>。程式會把各工具上次畫圖用的樣式存入 <code>state.toml</code>，並優先套用。退出程式後移除 <code>state.toml</code>，下次啟動便會重新使用 <code>config.toml</code> 的預設樣式。</p>
-  <details><summary>展開完整預設設定範例</summary><pre><code># SleipnirCapture reloads settings after you save this file.
+  <details id="default-config"><summary>展開完整預設設定範例 <span lang="en">(Default configuration)</span></summary><pre lang="en"><code># SleipnirCapture reloads settings after you save this file.
 # Modifiers: Ctrl, Shift, Alt, Win. Keys: A-Z, 0-9, F1-F24.
 hotkey = "Alt+F2"
 
@@ -178,6 +187,91 @@ opacity = 100
 
 [mosaic]
 width = 12 # Block size in pixels.</code></pre></details>
+</section>
+<section class="band" id="english" lang="en" aria-labelledby="english-title">
+  <nav aria-label="English page navigation"><a href="#en-guide">How to use</a><a href="#en-linux">Linux X11</a><a href="#en-settings">Windows settings</a><a href="#headline" lang="zh-Hant-HK">繁體中文</a></nav>
+  <div class="hero">
+    <div>
+      <h2 class="hero-title" id="english-title">Capture, annotate,<span>and paste</span></h2>
+      <p class="lead">Use a keyboard shortcut to capture part of your screen. Add arrows or pixelate sensitive details, then paste straight into a chat or document.</p>
+      <div class="downloads">
+        <a class="download" href="https://github.com/felixng2k/sleipnir-capture/releases/download/0.80/SleipnirCapture-v0.80-windows-x64.exe">Download for Windows x64</a>
+      </div>
+      <ul>
+        <li><strong>No installation required.</strong> Download and run the EXE.</li>
+        <li><strong>Lightweight in the background.</strong> It waits in the system tray until you press the capture shortcut.</li>
+        <li><strong>Select, draw, and paste.</strong> Release the mouse to start annotating inside the selection, then paste directly into a chat or document. You can skip saving a file and opening an editor.</li>
+      </ul>
+      <p class="download-note"><a href="https://github.com/felixng2k/sleipnir-capture/releases/tag/0.80">Version 0.80</a> · 64-bit Intel / AMD</p>
+    </div>
+    <img class="logo" src="site/sleipnircapture-logo.webp" width="640" height="640" alt="SleipnirCapture’s blue eight-legged horse logo" loading="lazy">
+  </div>
+  <section class="band" id="en-linux" aria-labelledby="en-linux-title">
+    <h3 id="en-linux-title">Linux X11 edition</h3>
+    <p><a class="download" href="https://github.com/felixng2k/sleipnir-capture/releases/download/0.80/SleipnirCapture-v0.80-linux-x11-x86_64">Download for Linux X11 x86_64</a></p>
+    <p>Use an X11 desktop session on a 64-bit Intel or AMD computer. Open a terminal in the folder where you saved the executable and run these commands.</p>
+    <pre><code>chmod +x SleipnirCapture-v0.80-linux-x11-x86_64
+./SleipnirCapture-v0.80-linux-x11-x86_64</code></pre>
+    <p>Press the shortcut shown in the terminal. If <kbd>Alt + F2</kbd> is taken, SleipnirCapture tries <kbd>Ctrl + Shift + F2</kbd>. Pass <code>--capture</code> to start a capture immediately.</p>
+    <p>The default config is <code>~/.config/sleipnir-capture/config.toml</code>. Restart after editing it. <kbd>Ctrl + S</kbd> uses the desktop file picker first and can fall back to <code>zenity</code> when installed.</p>
+  </section>
+  <section class="band" id="en-guide" aria-labelledby="en-guide-title">
+    <h3 id="en-guide-title">Capture, annotate, and paste</h3>
+    <ol class="steps">
+      <li><h4>Capture a region</h4><p>Start the app, press the capture shortcut (default <kbd>Alt + F2</kbd>), and drag to select an area.</p></li>
+      <li><h4>Release the mouse and draw</h4><p>Draw ellipses, rectangles, arrows, or freehand strokes inside the dashed selection. Use Mosaic to pixelate details.</p></li>
+      <li><h4>Paste into another app</h4><p>The clipboard updates after each stroke. Switch to a chat, document, or other app and press <kbd>Ctrl + V</kbd>.</p></li>
+    </ol>
+  </section>
+  <section class="band" aria-labelledby="en-tools-title">
+    <h3 id="en-tools-title">Capture and annotation tools</h3>
+    <div class="content-grid">
+      <ul>
+        <li><strong>Precise selection.</strong> The magnifier shows physical pixel coordinates and RGB values as you drag.</li>
+        <li><strong>Move or resize the selection.</strong> Drag the dashed border to move it, or drag a thicker edge or corner to resize it. Annotations stay at their original screen positions.</li>
+        <li><strong>Adjust your strokes.</strong> Change the color, width, or opacity in the toolbar. Right-click a tool for its full style controls.</li>
+        <li><strong>Mosaic.</strong> Press <kbd>Alt + 5</kbd> and drag over the area to pixelate. Use <strong>Block size</strong> in the toolbar to adjust the blocks.</li>
+        <li><strong>Save a PNG or open it in an editor.</strong> Set a default folder and filename for saving. Press <kbd>E</kbd> to open the annotated crop in Windows Paint or your configured editor.</li>
+        <li><strong>System tray controls.</strong> Left-click to start a capture. Right-click to open settings, see the current shortcut, or quit. Select <strong>Auto start when Windows start</strong> to launch the app with Windows.</li>
+      </ul>
+      <table aria-label="Keyboard shortcuts">
+        <thead><tr><th scope="col">Shortcut</th><th scope="col">Action</th></tr></thead>
+        <tbody>
+          <tr><td><kbd>Alt + F2</kbd></td><td>Start a capture (configurable)</td></tr>
+          <tr><td><kbd>Alt + 1</kbd> through <kbd>Alt + 4</kbd></td><td>Select ellipse, rectangle, arrow, or pen, respectively</td></tr>
+          <tr><td><kbd>Alt + 5</kbd></td><td>Switch to Mosaic</td></tr>
+          <tr><td><kbd>C</kbd></td><td>Adjust the current tool’s color, width, and opacity</td></tr>
+          <tr><td><kbd>Ctrl + Z</kbd></td><td>Undo the last stroke and update the clipboard</td></tr>
+          <tr><td><kbd>Ctrl + S</kbd></td><td>Save a PNG and close the capture after saving</td></tr>
+          <tr><td><kbd>E</kbd></td><td>Open the annotated PNG in an external editor</td></tr>
+          <tr><td><kbd>Esc</kbd></td><td>Cancel selection or close the annotation view</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+  <section class="band" id="en-settings" aria-labelledby="en-settings-title">
+    <h3 id="en-settings-title">Windows settings</h3>
+    <p>Right-click the system tray icon and select <strong>Config</strong>. SleipnirCapture creates and opens <code>config.toml</code> next to the EXE. Saving reloads the file automatically. Appearance changes apply on the next capture. If the file is invalid or the new shortcut cannot be registered, the app keeps the last valid settings.</p>
+    <table aria-label="Settings and defaults">
+      <thead><tr><th scope="col">Setting</th><th scope="col">Description</th><th scope="col">Default</th></tr></thead>
+      <tbody>
+        <tr><td><code>hotkey</code></td><td>Global capture shortcut. Use at least one modifier (Ctrl, Shift, Alt, Win) and one key from A–Z, 0–9, or F1–F24.</td><td><code>Alt+F2</code></td></tr>
+        <tr><td><code>editor.path</code></td><td>Absolute path to an editor EXE or a path relative to SleipnirCapture. Leave blank to use Windows Paint.</td><td>Blank</td></tr>
+        <tr><td><code>save.directory</code></td><td>Initial folder for Save As. Leave blank to use Windows Pictures. Relative paths start beside the EXE, and the folder must already exist.</td><td>Blank</td></tr>
+        <tr><td><code>save.filename_pattern</code></td><td>Default PNG filename. Supports local date and time tokens.</td><td><code>yyyy-MM-dd-HHmmss.png</code></td></tr>
+        <tr><td><code>appearance.dim_percent</code></td><td>Overlay dimming from 0 (undimmed) to 100 (black).</td><td><code>75</code></td></tr>
+        <tr><td><code>appearance.theme</code></td><td>Interface theme. Choose <code>dark</code>, <code>light</code>, or <code>grey</code>.</td><td><code>dark</code></td></tr>
+        <tr><td><code>appearance.outline_px</code></td><td>Selection border width, from 1 to 12 physical pixels.</td><td><code>3</code></td></tr>
+        <tr><td><code>color</code></td><td>Tool color in <code>#RRGGBB</code> format.</td><td><code>#F5233E</code></td></tr>
+        <tr><td><code>width</code></td><td>Stroke width, from 1 to 32 pixels.</td><td><code>3</code></td></tr>
+        <tr><td><code>opacity</code></td><td>Stroke opacity, from 1 to 100%.</td><td><code>100</code></td></tr>
+        <tr><td><code>mosaic.width</code></td><td>Mosaic block size, from 2 to 32 pixels.</td><td><code>12</code></td></tr>
+      </tbody>
+    </table>
+    <p style="margin-top:1rem">Filename tokens are case-sensitive. Use <code>yyyy</code> for year, <code>MM</code> for month, <code>dd</code> for day, <code>HH</code> for hour (24-hour clock), <code>mm</code> for minutes, and <code>ss</code> for seconds.</p>
+    <p>Ellipses, rectangles, arrows, and the pen each have their own <code>color</code>, <code>width</code>, and <code>opacity</code>. The app saves the last-used styles in <code>state.toml</code> and applies them first. To restore the styles from <code>config.toml</code>, exit the app, remove <code>state.toml</code>, and restart.</p>
+    <p><a href="#default-config" onclick="document.getElementById('default-config').open = true">View the complete default configuration</a></p>
+  </section>
 </section>
 </main>
 </div>
