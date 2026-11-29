@@ -1,8 +1,15 @@
 use std::cell::{Cell, RefCell};
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
-use ashpd::desktop::{ResponseError, screenshot::Screenshot};
+use ashpd::desktop::{
+    ResponseError,
+    global_shortcuts::{GlobalShortcuts, NewShortcut},
+    screenshot::Screenshot,
+};
+use futures_util::future::{AbortHandle, AbortRegistration, Abortable};
+use futures_util::{StreamExt, pin_mut};
 use gtk::prelude::*;
 use gtk::{cairo, gdk, gdk_pixbuf, gio, glib};
 use gtk4 as gtk;
@@ -14,6 +21,7 @@ use sleipnir_capture::settings::{Settings, ensure_config};
 use super::{Result, config_directory, output};
 
 const TOOLS: [&str; 5] = ["Ellipse", "Rectangle", "Arrow", "Pen", "Mosaic"];
+const CAPTURE_SHORTCUT: &str = "capture";
 
 pub fn run(capture_now: bool) -> Result<()> {
     let config = config_directory()?;
@@ -21,23 +29,29 @@ pub fn run(capture_now: bool) -> Result<()> {
     gdk::set_allowed_backends("wayland");
     let app = gtk::Application::builder()
         .application_id("io.github.sleipnircapture.SleipnirCapture")
-        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE)
         .build();
     let current = RefCell::new(None::<Rc<Editor>>);
-    app.connect_activate(move |app| {
+    app.connect_command_line(move |app, command| {
+        let capture = command
+            .arguments()
+            .get(1)
+            .is_some_and(|arg| arg == OsStr::new("capture"));
         let mut current = current.borrow_mut();
-        if let Some(editor) = current.as_ref() {
-            editor.window.present();
-            return;
-        }
-        let editor = Editor::new(app, config.clone());
-        editor.window.present();
-        if capture_now {
+        let editor = current.get_or_insert_with(|| Editor::new(app, config.clone()));
+        if capture {
             editor.capture();
+        } else if !editor.busy.get() {
+            editor.window.present();
         }
-        *current = Some(editor);
+        0
     });
-    if app.run_with_args(&["SleipnirCapture"]) != glib::ExitCode::SUCCESS {
+    let args: &[&str] = if capture_now {
+        &["SleipnirCapture", "capture"]
+    } else {
+        &["SleipnirCapture"]
+    };
+    if app.run_with_args(args) != glib::ExitCode::SUCCESS {
         return Err("Could not run the Wayland editor.".into());
     }
     Ok(())
@@ -45,9 +59,13 @@ pub fn run(capture_now: bool) -> Result<()> {
 
 struct Editor {
     window: gtk::ApplicationWindow,
+    header: gtk::HeaderBar,
+    scroller: gtk::ScrolledWindow,
     canvas: gtk::DrawingArea,
     status: gtk::Label,
     capture_button: gtk::Button,
+    shortcut_button: gtk::Button,
+    shortcut_stop: RefCell<Option<AbortHandle>>,
     save_button: gtk::Button,
     copy_button: gtk::Button,
     undo_button: gtk::Button,
@@ -56,10 +74,12 @@ struct Editor {
     width: gtk::SpinButton,
     opacity: gtk::SpinButton,
     scene: RefCell<Option<Scene>>,
+    previous_scene: RefCell<Option<Scene>>,
     config: PathBuf,
     settings: RefCell<Settings>,
     tool: Cell<Tool>,
     busy: Cell<bool>,
+    selecting: Cell<bool>,
     syncing_style: Cell<bool>,
     drag_origin: Cell<Option<(f64, f64)>>,
 }
@@ -86,11 +106,13 @@ impl Editor {
         let header = gtk::HeaderBar::new();
         header.set_show_title_buttons(false);
         let capture_button = gtk::Button::with_label("Capture");
+        let shortcut_button = gtk::Button::with_label("Global Shortcut…");
         let save_button = gtk::Button::with_label("Save As");
         let copy_button = gtk::Button::with_label("Copy");
         let undo_button = gtk::Button::with_label("Undo");
         save_button.add_css_class("suggested-action");
         header.pack_start(&capture_button);
+        header.pack_start(&shortcut_button);
         header.pack_end(&save_button);
         header.pack_end(&copy_button);
         header.pack_end(&undo_button);
@@ -145,9 +167,13 @@ impl Editor {
 
         let editor = Rc::new(Self {
             window,
+            header,
+            scroller,
             canvas,
             status,
             capture_button,
+            shortcut_button,
+            shortcut_stop: RefCell::new(None),
             save_button,
             copy_button,
             undo_button,
@@ -156,16 +182,21 @@ impl Editor {
             width,
             opacity,
             scene: RefCell::new(None),
+            previous_scene: RefCell::new(None),
             config,
             settings: RefCell::new(settings),
             tool: Cell::new(tool),
             busy: Cell::new(false),
+            selecting: Cell::new(false),
             syncing_style: Cell::new(false),
             drag_origin: Cell::new(None),
         });
         editor.connect();
         editor.sync_style();
         editor.refresh_buttons();
+        if editor.settings.borrow().saved.wayland_shortcut_enabled == Some(true) {
+            editor.bind_shortcut(false);
+        }
         editor
     }
 
@@ -174,6 +205,18 @@ impl Editor {
         self.capture_button.connect_clicked(move |_| {
             if let Some(editor) = weak.upgrade() {
                 editor.capture();
+            }
+        });
+        let weak = Rc::downgrade(self);
+        self.shortcut_button.connect_clicked(move |_| {
+            if let Some(editor) = weak.upgrade() {
+                if let Some(stop) = editor.shortcut_stop.borrow().as_ref() {
+                    editor.shortcut_button.set_sensitive(false);
+                    editor.remember_shortcut(false);
+                    stop.abort();
+                    return;
+                }
+                editor.bind_shortcut(true);
             }
         });
         let weak = Rc::downgrade(self);
@@ -261,13 +304,29 @@ impl Editor {
             }
         });
         self.canvas.add_controller(drag);
+        let cancel = gtk::GestureClick::builder().button(3).build();
+        let weak = Rc::downgrade(self);
+        cancel.connect_pressed(move |_, _, _, _| {
+            if let Some(editor) = weak.upgrade().filter(|editor| editor.selecting.get()) {
+                editor.cancel_selection();
+            }
+        });
+        self.canvas.add_controller(cancel);
 
         let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         let weak = Rc::downgrade(self);
         keys.connect_key_pressed(move |_, key, _, modifiers| {
             let Some(editor) = weak.upgrade() else {
                 return glib::Propagation::Proceed;
             };
+            if editor.selecting.get() {
+                if key == gdk::Key::Escape {
+                    editor.cancel_selection();
+                    return glib::Propagation::Stop;
+                }
+                return glib::Propagation::Proceed;
+            }
             let control = modifiers.contains(gdk::ModifierType::CONTROL_MASK);
             let alt = modifiers.contains(gdk::ModifierType::ALT_MASK);
             match (
@@ -290,6 +349,14 @@ impl Editor {
     }
 
     fn capture(self: &Rc<Self>) {
+        self.capture_with_token(None);
+    }
+
+    fn capture_with_token(self: &Rc<Self>, token: Option<String>) {
+        if self.selecting.get() {
+            self.window.present();
+            return;
+        }
         if self.busy.replace(true) {
             return;
         }
@@ -302,8 +369,8 @@ impl Editor {
             glib::timeout_future(std::time::Duration::from_millis(150)).await;
             match screenshot().await {
                 Ok(Some(scene)) => {
-                    *editor.scene.borrow_mut() = Some(scene);
-                    editor.status.set_text("Drag to select an area.");
+                    *editor.previous_scene.borrow_mut() = editor.scene.replace(Some(scene));
+                    editor.set_selecting(true);
                     editor.canvas.queue_draw();
                 }
                 Ok(None) => editor.status.set_text("Capture cancelled."),
@@ -313,9 +380,67 @@ impl Editor {
             }
             editor.busy.set(false);
             editor.refresh_buttons();
+            if let Some(token) = token.as_deref() {
+                editor.window.set_startup_id(token);
+            }
             editor.window.present();
             drop(hold);
         });
+    }
+
+    fn set_selecting(&self, selecting: bool) {
+        self.selecting.set(selecting);
+        self.header.set_visible(!selecting);
+        self.scroller.set_visible(!selecting);
+        self.status.set_visible(!selecting);
+        self.canvas
+            .set_cursor_from_name(selecting.then_some("crosshair"));
+        if selecting {
+            self.window.fullscreen();
+        } else {
+            self.window.unfullscreen();
+        }
+    }
+
+    fn cancel_selection(&self) {
+        self.cancel_drag();
+        self.scene.replace(self.previous_scene.borrow_mut().take());
+        self.set_selecting(false);
+        self.status.set_text("Capture cancelled.");
+        self.refresh_buttons();
+        self.canvas.queue_draw();
+    }
+
+    fn bind_shortcut(self: &Rc<Self>, configure: bool) {
+        self.shortcut_button.set_sensitive(false);
+        let (stop, stopped) = AbortHandle::new_pair();
+        *self.shortcut_stop.borrow_mut() = Some(stop);
+        let weak = Rc::downgrade(self);
+        glib::spawn_future_local(async move {
+            let result = listen_for_capture(&weak, configure, stopped).await;
+            if let Some(editor) = weak.upgrade() {
+                editor.shortcut_stop.borrow_mut().take();
+                editor.shortcut_button.set_label("Global Shortcut…");
+                editor.shortcut_button.set_sensitive(true);
+                match result {
+                    Ok(()) => editor.status.set_text("Global capture shortcut disabled."),
+                    Err(error) => editor.status.set_text(&format!(
+                        "{error} You can also bind SleipnirCapture --capture in your desktop settings."
+                    )),
+                }
+            }
+        });
+    }
+
+    fn remember_shortcut(&self, enabled: bool) {
+        let mut settings = self.settings.borrow_mut();
+        if settings.saved.wayland_shortcut_enabled == Some(enabled) {
+            return;
+        }
+        settings.saved.wayland_shortcut_enabled = Some(enabled);
+        if let Err(error) = settings.saved.write(&self.config) {
+            eprintln!("SleipnirCapture: Could not remember the global shortcut setting: {error}");
+        }
     }
 
     fn save(self: &Rc<Self>) {
@@ -536,6 +661,10 @@ impl Editor {
         }
         scene.dragging = !finished;
         drop(state);
+        if changed && self.selecting.get() {
+            self.previous_scene.borrow_mut().take();
+            self.set_selecting(false);
+        }
         self.canvas.queue_draw();
         if changed {
             self.refresh_buttons();
@@ -558,6 +687,10 @@ impl Editor {
             return Ok(());
         };
         let (scale, x, y) = viewport(&scene.image, width, height);
+        if self.selecting.get() {
+            ctx.set_source_rgb(0.0, 0.0, 0.0);
+            ctx.paint()?;
+        }
         ctx.translate(x, y);
         ctx.scale(scale, scale);
         let screen = scene.image.bounds();
@@ -598,6 +731,69 @@ impl Editor {
         }
         Ok(())
     }
+}
+
+async fn listen_for_capture(
+    editor: &Weak<Editor>,
+    configure: bool,
+    stopped: AbortRegistration,
+) -> Result<()> {
+    let portal = GlobalShortcuts::new().await?;
+    let session = portal.create_session().await?;
+    let outcome = async {
+        let shortcuts = portal.list_shortcuts(&session).await?.response()?;
+        let existing = shortcuts
+            .shortcuts()
+            .iter()
+            .any(|shortcut| shortcut.id() == CAPTURE_SHORTCUT && !shortcut.trigger_description().is_empty());
+        if !existing && !configure {
+            return Err("The desktop no longer has a capture shortcut. Click Global Shortcut to assign one.".into());
+        }
+        let activated = portal.receive_activated().await?;
+        let closed = session.receive_closed().await?;
+        // Listing can return assignments from a previous session. Bind the
+        // action to this session to start receiving activations again.
+        let capture = NewShortcut::new(CAPTURE_SHORTCUT, "Capture a region")
+            .preferred_trigger((!existing).then_some("CTRL+SHIFT+F2"));
+        let bound = portal.bind_shortcuts(&session, &[capture], None).await?.response()?;
+        let trigger = bound.shortcuts().iter()
+            .find(|shortcut| shortcut.id() == CAPTURE_SHORTCUT && !shortcut.trigger_description().is_empty())
+            .ok_or("The desktop did not assign a capture shortcut.")?
+            .trigger_description();
+        pin_mut!(closed);
+        if let Some(editor) = editor.upgrade() {
+            editor.remember_shortcut(true);
+            editor.shortcut_button.set_label("Disable Global Shortcut");
+            editor.shortcut_button.set_sensitive(true);
+            editor
+                .status
+                .set_text(&format!("Global capture shortcut: {trigger}"));
+        }
+        let stop = Abortable::new(std::future::pending::<()>(), stopped);
+        let events = activated.take_until(closed.next()).take_until(stop);
+        pin_mut!(events);
+        while let Some(event) = events.next().await {
+            let Some(editor) = editor.upgrade() else {
+                return Ok(());
+            };
+            if event.shortcut_id() == CAPTURE_SHORTCUT {
+                let token = event
+                    .options()
+                    .get("activation_token")
+                    .and_then(|value| value.downcast_ref::<&str>().ok())
+                    .map(str::to_owned);
+                editor.capture_with_token(token);
+            }
+        }
+        if events.is_stopped() {
+            Ok(())
+        } else {
+            Err("The desktop closed the global shortcut session.".into())
+        }
+    }
+    .await;
+    let _ = session.close().await;
+    outcome
 }
 
 fn viewport(image: &Image, width: i32, height: i32) -> (f64, f64, f64) {

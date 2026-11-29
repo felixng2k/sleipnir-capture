@@ -195,6 +195,8 @@ impl Default for Appearance {
 #[serde(default)]
 pub struct SavedState {
     pub tool: Option<Tool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wayland_shortcut_enabled: Option<bool>,
     #[serde(flatten)]
     styles: ToolStyles,
 }

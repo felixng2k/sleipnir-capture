@@ -1,29 +1,6 @@
 # SleipnirCapture
 
-SleipnirCapture captures a region of the screen, lets you annotate it, and publishes the result to the clipboard or saves it as a PNG. It supports Windows x64, Linux X11, and an opt-in Wayland editor.
-
-## Linux Wayland
-
-Build the Wayland-enabled binary with Rust 1.85 or later. On Debian or Ubuntu,
-install the GTK 4 development libraries and use a Wayland desktop session that
-provides the Screenshot and File Chooser portals.
-
-```sh
-sudo apt install libgtk-4-dev pkg-config
-cargo build --release --locked --features wayland
-./target/release/SleipnirCapture --capture
-```
-
-You can also launch without arguments and click **Capture** or press **Ctrl+N**
-in the editor. If the desktop asks to share a screenshot, confirm the request.
-Drag on the returned image to select an area. The editor supports five
-annotation tools, style controls, moving and resizing, and Undo. Use **Ctrl+C**
-or **Copy**, then switch to another app to paste. Keep SleipnirCapture open
-while pasting. **Ctrl+S** opens Save As.
-
-The Wayland MVP starts from the editor or command line. The incoming screenshot
-and any permission dialog are handled by the desktop. The regular Linux build
-uses X11 and can be built without GTK.
+SleipnirCapture captures a region of the screen, lets you annotate it, and publishes the result to the clipboard or saves it as a PNG. It supports Windows x64 and Linux X11.
 
 ## Linux X11
 
@@ -52,7 +29,7 @@ last style.
 Drag the dashed outline to move the crop or drag a handle to resize. The
 clipboard updates after selecting, drawing, resizing, moving, or undoing.
 **Ctrl+C** copies again and **Ctrl+Z** undoes the last annotation.
-The X11 clipboard offers PNG and BMP to applications that accept pasted images.
+The X11 clipboard offers PNG and BMP. After about one minute it keeps a compressed copy and rebuilds BMP on demand. The capture process trims unused heap memory once, about one minute after closing the capture.
 
 Click **Save** or press **Ctrl+S** to open the desktop's file chooser through
 XDG Desktop Portal. If the desktop has no working file chooser portal, the

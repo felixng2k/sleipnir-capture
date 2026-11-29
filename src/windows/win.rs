@@ -606,6 +606,17 @@ pub struct PaintBuffer {
 }
 
 impl PaintBuffer {
+    pub fn reposition(&mut self, area: Rect) -> bool {
+        if (self.area.w, self.area.h) != (area.w, area.h) {
+            return false;
+        }
+        if self.area != area {
+            unsafe { SetViewportOrgEx(self.dc, -area.x, -area.y, null_mut()) };
+            self.area = area;
+        }
+        true
+    }
+
     pub fn new(target: HDC, area: Rect) -> Option<Self> {
         unsafe {
             let dc = CreateCompatibleDC(target);

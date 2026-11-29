@@ -8,7 +8,7 @@ use x11rb::protocol::{Event, xproto::*};
 use x11rb::wrapper::ConnectionExt as _;
 use x11rb::{COPY_DEPTH_FROM_PARENT, NONE};
 
-use super::Result;
+use super::{Result, idle};
 
 const CHUNK: usize = 60 * 1024;
 
@@ -72,11 +72,11 @@ pub fn serve() -> Result<()> {
     for _ in 0..count {
         pixels.push(read_number()? as u32);
     }
-    let image = Image {
+    let mut image = Some(Image {
         width,
         height,
         pixels,
-    };
+    });
     let (conn, screen) = x11rb::connect(None)?;
     let root = conn.setup().roots[screen].root;
     let window = conn.generate_id()?;
@@ -120,9 +120,36 @@ pub fn serve() -> Result<()> {
     let mut bmp = None;
     let mut pending = HashMap::<(Window, Atom), (Atom, usize)>::new();
     let mut owns_clipboard = true;
+    let mut compact_due = Some(idle::deadline());
     while owns_clipboard || !pending.is_empty() {
-        match conn.wait_for_event()? {
-            Event::SelectionClear(_) => owns_clipboard = false,
+        let deadline = if pending.is_empty() || !owns_clipboard {
+            compact_due
+        } else {
+            None
+        };
+        let Some(event) = idle::next_event(&conn, deadline)? else {
+            if !owns_clipboard {
+                break;
+            }
+            let mut encoded = Vec::new();
+            if png.is_none() {
+                image
+                    .as_ref()
+                    .expect("uncompressed clipboard")
+                    .write_png(&mut encoded)?;
+                png = Some(encoded);
+            }
+            image = None;
+            bmp = None;
+            compact_due = None;
+            idle::trim();
+            continue;
+        };
+        match event {
+            Event::SelectionClear(_) => {
+                owns_clipboard = false;
+                compact_due = Some(idle::deadline());
+            }
             Event::DestroyNotify(event) => pending.retain(|&(window, _), _| window != event.window),
             Event::SelectionRequest(request) if owns_clipboard => {
                 let property = if request.property == NONE {
@@ -160,12 +187,27 @@ pub fn serve() -> Result<()> {
                     let bytes = if target == atoms.PNG {
                         if png.is_none() {
                             let mut bytes = Vec::new();
-                            image.write_png(&mut bytes)?;
+                            image
+                                .as_ref()
+                                .expect("uncompressed clipboard")
+                                .write_png(&mut bytes)?;
                             png = Some(bytes);
                         }
                         png.as_deref().unwrap()
                     } else {
-                        bmp.get_or_insert_with(|| bitmap(&image))
+                        if bmp.is_none() {
+                            let decoded;
+                            let source = if let Some(image) = image.as_ref() {
+                                image
+                            } else {
+                                decoded = decode_clipboard_png(
+                                    png.as_deref().expect("compressed clipboard"),
+                                )?;
+                                &decoded
+                            };
+                            bmp = Some(bitmap(source));
+                        }
+                        bmp.as_deref().unwrap()
                     };
                     if bytes.len() > CHUNK {
                         let watched = conn
@@ -233,8 +275,31 @@ pub fn serve() -> Result<()> {
             }
             _ => {}
         }
+        if image.is_none() && pending.is_empty() {
+            bmp = None;
+        }
     }
     Ok(())
+}
+
+fn decode_clipboard_png(bytes: &[u8]) -> Result<Image> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info()?;
+    let mut buffer = vec![
+        0;
+        reader
+            .output_buffer_size()
+            .ok_or("Invalid clipboard PNG size.")?
+    ];
+    let frame = reader.next_frame(&mut buffer)?;
+    let pixels = buffer[..frame.buffer_size()]
+        .chunks_exact(3)
+        .map(|rgb| u32::from_be_bytes([0, rgb[0], rgb[1], rgb[2]]))
+        .collect();
+    Ok(Image {
+        width: frame.width as i32,
+        height: frame.height as i32,
+        pixels,
+    })
 }
 
 fn notify(conn: &impl Connection, request: SelectionRequestEvent, property: Atom) -> Result<()> {

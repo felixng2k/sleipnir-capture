@@ -41,6 +41,7 @@ pub struct AnnotationView {
     pub session: Annotation,
     pub toolbar: Toolbar,
     pub pressed: Option<Action>,
+    toolbar_buffer: RefCell<Option<win::PaintBuffer>>,
 }
 
 impl Overlay {
@@ -89,6 +90,7 @@ impl Overlay {
             session,
             toolbar,
             pressed: None,
+            toolbar_buffer: RefCell::new(None),
         });
         true
     }
@@ -152,7 +154,15 @@ impl Overlay {
                 }
                 if win::visible(dc, annotation.toolbar.outer) {
                     let draw = |surface| annotation.toolbar.paint(surface, self, annotation);
-                    if let Some(buffer) = win::PaintBuffer::new(dc, annotation.toolbar.outer) {
+                    let area = annotation.toolbar.outer;
+                    let mut buffer = annotation.toolbar_buffer.borrow_mut();
+                    if !buffer
+                        .as_mut()
+                        .is_some_and(|buffer| buffer.reposition(area))
+                    {
+                        *buffer = win::PaintBuffer::new(dc, area);
+                    }
+                    if let Some(buffer) = buffer.as_ref() {
                         buffer.paint(dc, draw);
                     } else {
                         draw(dc);

@@ -85,16 +85,15 @@ theme colors, and style choices. Linux draws it with `toolbar.rs` and handles
 the palette and context menus in `menu.rs`.
 `keys.rs` resolves the configured hotkey using the X11 keyboard map.
 `clipboard.rs` serves PNG and BMP through X11 selections from a helper process
-that can outlive the capture overlay. `output.rs` requests a file path through the
+that can outlive the capture overlay. After one minute it drops the raw pixels
+and any cached bitmap while retaining compressed PNG. `idle.rs` waits for X11
+events or the one-shot deadline without periodic wakeups, and releases unused
+heap pages on glibc. `output.rs` requests a file path through the
 desktop portal with Zenity as a fallback, saves PNGs,
 and opens configured editors. `tray.rs` connects to the X11 tray manager and
 handles the notification-area menu.
 
-## Linux Wayland runtime
+## Frozen Wayland source
 
-The optional `wayland` Cargo feature adds the GTK 4 editor in
-`src/linux/wayland.rs`. The Linux entry point selects it in a Wayland session.
-The editor requests the screenshot through XDG Desktop Portal, previews the
-image on a GTK drawing area, and sends edits through the shared `Annotation`
-model. It uses GDK for the Wayland clipboard and the shared Linux save workflow
-for the file chooser and PNG encoding.
+The experimental GTK editor remains in `src/linux/wayland.rs`. The release
+build excludes this module and its GTK dependencies.

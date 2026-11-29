@@ -1,12 +1,11 @@
 mod clipboard;
 mod display;
+mod idle;
 mod keys;
 mod menu;
 mod output;
 mod toolbar;
 mod tray;
-#[cfg(feature = "wayland")]
-mod wayland;
 
 use std::env;
 use std::fs;
@@ -20,7 +19,7 @@ use x11rb::protocol::Event;
 use x11rb::protocol::shape::{self, ConnectionExt as _};
 use x11rb::protocol::xproto::*;
 use x11rb::wrapper::ConnectionExt as _;
-use x11rb::{COPY_DEPTH_FROM_PARENT, CURRENT_TIME, NONE};
+use x11rb::{COPY_DEPTH_FROM_PARENT, CURRENT_TIME};
 
 use crate::capture_ui::{ACCENT, Action, BACKGROUND, Palette, StyleControl, Toolbar};
 
@@ -53,12 +52,7 @@ pub fn run() -> Result<()> {
     if env::var("XDG_SESSION_TYPE").as_deref() == Ok("wayland")
         || (env::var_os("WAYLAND_DISPLAY").is_some() && env::var_os("DISPLAY").is_none())
     {
-        #[cfg(feature = "wayland")]
-        return wayland::run(capture_now);
-        #[cfg(not(feature = "wayland"))]
-        return Err(
-            "This build requires X11. Build with --features wayland for Wayland support.".into(),
-        );
+        return Err("This release requires an X11 desktop session.".into());
     }
     let display = Display::open()?;
     let keys = Keys::read(&display.conn)?;
@@ -174,8 +168,13 @@ enum Phase {
 impl App {
     fn event_loop(&mut self, capture_now: bool) -> Result<()> {
         self.display.conn.flush()?;
+        let mut trim_due = None;
         loop {
-            let event = self.display.conn.wait_for_event()?;
+            let Some(event) = idle::next_event(&self.display.conn, trim_due)? else {
+                trim_due = None;
+                idle::trim();
+                continue;
+            };
             if let Event::Error(error) = &event {
                 eprintln!("SleipnirCapture: X11 request failed: {error:?}");
                 continue;
@@ -195,6 +194,9 @@ impl App {
                         if let Err(error) = self.tray_action(action) {
                             eprintln!("SleipnirCapture: {error}");
                         }
+                        if self.session.is_some() {
+                            trim_due = None;
+                        }
                         self.display.conn.flush()?;
                         continue;
                     }
@@ -206,6 +208,8 @@ impl App {
                 if key.event == self.display.root && self.session.is_none() {
                     if let Err(error) = self.start_capture() {
                         eprintln!("SleipnirCapture: {error}");
+                    } else {
+                        trim_due = None;
                     }
                     continue;
                 }
@@ -228,6 +232,9 @@ impl App {
             self.display.conn.flush()?;
             if capture_now && self.session.is_none() {
                 return Ok(());
+            }
+            if self.session.is_none() {
+                trim_due = Some(idle::deadline());
             }
         }
     }
@@ -759,9 +766,11 @@ impl App {
         session.bounds = bounds;
         let conn = &self.display.conn;
         if resized {
+            // Make the new backing pixmap ready before exposing a resized window.
+            self.paint_to_buffer(session)?;
             conn.change_window_attributes(
                 session.window,
-                &ChangeWindowAttributesAux::new().background_pixmap(NONE),
+                &ChangeWindowAttributesAux::new().background_pixmap(session.buffer.id),
             )?;
             conn.configure_window(
                 session.window,
