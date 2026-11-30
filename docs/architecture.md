@@ -56,7 +56,7 @@ During selection, the dimmed copy and reusable GDI paint buffer compose the over
 
 Moving or resizing a crop updates its bounds in the frozen image, offsets stroke coordinates by the old-to-new crop origin delta, and replays them over a fresh crop. This preserves their original desktop positions. Undo removes the last stroke and uses the same rebuild path. The stroke mask blends each covered pixel once per stroke, including where a freehand stroke crosses itself.
 
-Mosaic uses the same history as the drawing tools. It replaces the pixels inside the dragged rectangle with block averages from the composited image. The tool's width controls the block size.
+The Mosaic tool uses the same undo history as the drawing tools. Each stroke stores its effect and width. Mosaic replaces pixels in the dragged rectangle with block averages from the composited image. Blur applies horizontal and vertical moving averages, using the width as the radius and clipping both passes to the rectangle and image bounds. The renderer uses the same stroke for preview and final compositing.
 
 ## Output and lifecycle
 
