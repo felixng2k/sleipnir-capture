@@ -152,11 +152,38 @@ impl Tool {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MosaicEffect {
+    #[default]
+    Mosaic,
+    Blur,
+}
+
+impl MosaicEffect {
+    pub const ALL: [Self; 2] = [Self::Mosaic, Self::Blur];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mosaic => "Mosaic",
+            Self::Blur => "Blur",
+        }
+    }
+
+    pub fn size_label(self) -> &'static str {
+        match self {
+            Self::Mosaic => "Block size",
+            Self::Blur => "Radius",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Style {
     pub rgb: u32,
     pub width: u8,
     pub opacity: u8,
+    pub effect: MosaicEffect,
 }
 
 impl Default for Style {
@@ -165,6 +192,7 @@ impl Default for Style {
             rgb: 0xF5233E,
             width: 3,
             opacity: 100,
+            effect: MosaicEffect::default(),
         }
     }
 }
@@ -197,7 +225,10 @@ impl Stroke {
 
     pub fn render(&self, image: &mut Image) {
         if self.tool == Tool::Mosaic {
-            self.render_mosaic(image);
+            match self.style.effect {
+                MosaicEffect::Mosaic => self.render_mosaic(image),
+                MosaicEffect::Blur => self.render_blur(image),
+            }
             return;
         }
         let mut left = self.start.x.min(self.end.x);
@@ -282,6 +313,45 @@ impl Stroke {
         mask.blend(image, self.style);
     }
 
+    fn render_blur(&self, image: &mut Image) {
+        let area = Rect::between(self.start, self.end);
+        let left = area.x.max(0);
+        let top = area.y.max(0);
+        let right = area.right().min(image.width);
+        let bottom = area.bottom().min(image.height);
+        if left >= right || top >= bottom {
+            return;
+        }
+        let (left, top) = (left as usize, top as usize);
+        let width = right as usize - left;
+        let height = bottom as usize - top;
+        let stride = image.width as usize;
+        let radius = usize::from(self.style.width.max(1));
+        let mut horizontal = vec![0; width * height];
+
+        for y in 0..height {
+            let start = (top + y) * stride + left;
+            blur_line(
+                width,
+                radius,
+                |x| image.pixels[start + x],
+                |x, pixel| {
+                    horizontal[y * width + x] = pixel;
+                },
+            );
+        }
+        for x in 0..width {
+            blur_line(
+                height,
+                radius,
+                |y| horizontal[y * width + x],
+                |y, pixel| {
+                    image.pixels[(top + y) * stride + left + x] = pixel;
+                },
+            );
+        }
+    }
+
     fn render_mosaic(&self, image: &mut Image) {
         let area = Rect::between(self.start, self.end);
         let left = area.x.max(0);
@@ -318,6 +388,40 @@ impl Stroke {
                 }
             }
         }
+    }
+}
+
+// Clip the moving average to the selected line so outside pixels never enter the blur.
+fn blur_line(
+    len: usize,
+    radius: usize,
+    read: impl Fn(usize) -> u32,
+    mut write: impl FnMut(usize, u32),
+) {
+    let mut sums = [0u32; 3];
+    let channels = |index| {
+        let [b, g, r, _] = read(index).to_le_bytes();
+        [b, g, r].map(u32::from)
+    };
+    let mut start = 0;
+    let mut end = 0;
+    for i in 0..len {
+        let next_end = (i + radius + 1).min(len);
+        while end < next_end {
+            for (sum, value) in sums.iter_mut().zip(channels(end)) {
+                *sum += value;
+            }
+            end += 1;
+        }
+        if start < i.saturating_sub(radius) {
+            for (sum, value) in sums.iter_mut().zip(channels(start)) {
+                *sum -= value;
+            }
+            start += 1;
+        }
+        let count = (end - start) as u32;
+        let [b, g, r] = sums.map(|sum| (sum / count) as u8);
+        write(i, u32::from_le_bytes([b, g, r, 255]));
     }
 }
 
@@ -409,6 +513,34 @@ mod tests {
     }
 
     #[test]
+    fn blur_smooths_both_axes_and_respects_selection_edges() {
+        let mut image = Image {
+            width: 5,
+            height: 5,
+            pixels: vec![0; 25],
+        };
+        image.pixels[12] = 0xFFFFFF;
+        image.pixels[10] = 0x0000FF;
+        let stroke = Stroke {
+            tool: Tool::Mosaic,
+            style: Style {
+                width: 1,
+                effect: MosaicEffect::Blur,
+                ..Style::default()
+            },
+            start: Point { x: 1, y: 1 },
+            end: Point { x: 3, y: 3 },
+            points: Vec::new(),
+        };
+        stroke.render(&mut image);
+        assert_eq!(image.pixels[10], 0x0000FF);
+        assert_eq!(image.pixels[12], 0xFF1C1C1C);
+        assert_eq!(image.pixels[11], 0xFF2A2A2A);
+        assert_eq!(image.pixels[7], 0xFF2A2A2A);
+        assert_eq!(image.pixels[6], 0xFF3F3F3F);
+    }
+
+    #[test]
     fn repeated_segments_blend_once_within_one_stroke() {
         let mut image = Image {
             width: 5,
@@ -423,6 +555,7 @@ mod tests {
                 rgb: 0xFF0000,
                 width: 1,
                 opacity: 50,
+                ..Style::default()
             },
             start,
             end,

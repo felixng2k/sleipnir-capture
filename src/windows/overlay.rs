@@ -370,23 +370,27 @@ impl Toolbar {
             return;
         }
         if overlay.tool == Tool::Mosaic {
-            win::fill(
-                dc,
-                row,
-                if row.contains(overlay.pointer) {
-                    hover
-                } else {
-                    tile
-                },
-            );
             win::font(dc, self.scale(13), || {
-                win::text(
-                    dc,
-                    win::native_rect(row),
-                    &format!("Block size  ·  {} px  ▾", style.width),
-                    ink,
-                    DT_CENTER,
-                );
+                for (control, label) in [
+                    (StyleControl::Effect, format!("{}  ▾", style.effect.label())),
+                    (
+                        StyleControl::EffectSize,
+                        format!("{} · {} px  ▾", style.effect.size_label(), style.width),
+                    ),
+                ] {
+                    let rect = self.style_rect(control);
+                    win::fill(
+                        dc,
+                        rect,
+                        if rect.contains(overlay.pointer) {
+                            hover
+                        } else {
+                            tile
+                        },
+                    );
+                    win::outline(dc, rect, panel);
+                    win::text(dc, win::native_rect(rect), &label, ink, DT_CENTER);
+                }
             });
             return;
         }

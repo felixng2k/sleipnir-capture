@@ -32,6 +32,8 @@ pub enum StyleControl {
     Color,
     Width,
     Opacity,
+    Effect,
+    EffectSize,
 }
 
 pub fn button_action(index: usize) -> Action {
@@ -85,6 +87,8 @@ impl Toolbar {
             StyleControl::Color => (0, 44),
             StyleControl::Width => (44, 71),
             StyleControl::Opacity => (71, 100),
+            StyleControl::Effect => (0, 50),
+            StyleControl::EffectSize => (50, 100),
         };
         let left = row.w * start / 100;
         Rect {
@@ -95,14 +99,16 @@ impl Toolbar {
     }
 
     pub fn action(&self, point: Point, tool: Tool) -> Option<Action> {
-        if tool == Tool::Mosaic && self.style_rect(StyleControl::All).contains(point) {
-            return Some(Action::Style(StyleControl::Width));
-        }
-        for control in [
-            StyleControl::Color,
-            StyleControl::Width,
-            StyleControl::Opacity,
-        ] {
+        let controls: &[StyleControl] = if tool == Tool::Mosaic {
+            &[StyleControl::Effect, StyleControl::EffectSize]
+        } else {
+            &[
+                StyleControl::Color,
+                StyleControl::Width,
+                StyleControl::Opacity,
+            ]
+        };
+        for &control in controls {
             if self.style_rect(control).contains(point) {
                 return Some(Action::Style(control));
             }

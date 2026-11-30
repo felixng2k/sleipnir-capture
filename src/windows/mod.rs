@@ -55,6 +55,7 @@ const STARTUP: u32 = 5;
 const COLOR: u32 = 10;
 const WIDTH: u32 = 100;
 const OPACITY: u32 = 200;
+const EFFECT: u32 = 400;
 
 thread_local! {
     static VIEW: RefCell<Option<Overlay>> = const { RefCell::new(None) };
@@ -710,8 +711,8 @@ impl App {
     }
 
     fn edit_style(&mut self, tool: Tool, control: StyleControl) {
-        let control = if tool == Tool::Mosaic {
-            StyleControl::Width
+        let control = if tool == Tool::Mosaic && control == StyleControl::All {
+            StyleControl::Effect
         } else {
             control
         };
@@ -723,11 +724,7 @@ impl App {
             if annotation.session.is_drawing() {
                 return None;
             }
-            let row = annotation.toolbar.style_rect(if tool == Tool::Mosaic {
-                StyleControl::All
-            } else {
-                control
-            });
+            let row = annotation.toolbar.style_rect(control);
             Some((
                 view.styles[tool.index()],
                 Point {
@@ -753,13 +750,16 @@ impl App {
                     menu.options("Width", WIDTH, &WIDTHS, style.width, " px");
                     menu.options("Opacity", OPACITY, &OPACITIES, style.opacity, "%");
                 }
-                StyleControl::Width => {
-                    let values: &[u8] = if tool == Tool::Mosaic {
-                        &MOSAIC_WIDTHS
-                    } else {
-                        &WIDTHS
-                    };
-                    menu.values(WIDTH, values, style.width, " px");
+                StyleControl::Width => menu.values(WIDTH, &WIDTHS, style.width, " px"),
+                StyleControl::EffectSize => menu.values(WIDTH, &MOSAIC_WIDTHS, style.width, " px"),
+                StyleControl::Effect => {
+                    for (index, effect) in image::MosaicEffect::ALL.into_iter().enumerate() {
+                        menu.item(
+                            EFFECT + index as u32,
+                            effect.label(),
+                            style.effect == effect,
+                        );
+                    }
                 }
                 StyleControl::Opacity => menu.values(OPACITY, &OPACITIES, style.opacity, "%"),
                 StyleControl::Color => unreachable!(),
@@ -774,6 +774,9 @@ impl App {
                 i if (WIDTH + 1..=WIDTH + 32).contains(&i) => style.width = (i - WIDTH) as u8,
                 i if (OPACITY + 1..=OPACITY + 100).contains(&i) => {
                     style.opacity = (i - OPACITY) as u8
+                }
+                i if (EFFECT..EFFECT + image::MosaicEffect::ALL.len() as u32).contains(&i) => {
+                    style.effect = image::MosaicEffect::ALL[(i - EFFECT) as usize];
                 }
                 _ => {}
             }

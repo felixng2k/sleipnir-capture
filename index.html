@@ -68,7 +68,7 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
 <section class="hero" aria-labelledby="headline">
   <div>
     <h1 id="headline">一鍵截圖<span>即畫即貼</span></h1>
-    <p class="lead">用快捷鍵擷取畫面，放開滑鼠就可以畫箭頭、加馬賽克，或者直接貼到聊天和文件。</p>
+    <p class="lead">用快捷鍵擷取畫面，放開滑鼠就可以畫箭頭、加馬賽克或模糊效果，或者直接貼到聊天和文件。</p>
     <div class="downloads">
       <a class="download" href="https://github.com/felixng2k/sleipnir-capture/releases/download/0.80/SleipnirCapture-v0.80-windows-x64.exe">下載 Windows x64</a>
     </div>
@@ -94,7 +94,7 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
   <h2 id="guide-title">截圖、標註、貼上</h2>
   <ol class="steps">
     <li><h3>擷取畫面</h3><p>開啟程式後，按截圖快捷鍵（預設 <kbd>Alt + F2</kbd>），再拖曳選取範圍。</p></li>
-    <li><h3>放開滑鼠就可以畫</h3><p>在虛線框內直接標註。可畫橢圓、矩形、箭頭或手繪筆跡，也可加馬賽克。</p></li>
+    <li><h3>放開滑鼠就可以畫</h3><p>在虛線框內直接標註。可畫橢圓、矩形、箭頭或手繪筆跡，也可加馬賽克或平滑模糊。</p></li>
     <li><h3>貼到其他 App</h3><p>每完成一筆，剪貼簿就會更新。切回聊天、文件或其他 App，再按 <kbd>Ctrl + V</kbd>。</p></li>
   </ol>
 </section>
@@ -105,7 +105,7 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
       <li><strong>精準選取</strong>。拖曳時，放大鏡會顯示螢幕的實體像素座標和 RGB 色值。</li>
       <li><strong>移動或調整截圖範圍</strong>。拖曳虛線框可移動範圍，拖曳較粗的邊線或角位可縮放。標註會留在原本的螢幕位置。</li>
       <li><strong>即時調整筆觸</strong>。點選工具列上的顏色、線寬或不透明度可直接調整，右鍵點工具可開啟完整樣式選項。</li>
-      <li><strong>馬賽克</strong>。按 <kbd>Alt + 5</kbd>，拖曳框選要像素化嘅範圍。工具列嘅 Block size 可調整方塊大小。</li>
+      <li><strong>馬賽克及模糊</strong>。按 <kbd>Alt + 5</kbd>，喺工具列下方嘅下拉選單揀 <strong>Mosaic</strong>（打格仔）或 <strong>Blur</strong>（平滑模糊）。用旁邊嘅 <strong>Block size</strong> 或 <strong>Radius</strong> 調整效果，再拖曳框選範圍。</li>
       <li><strong>輸出 PNG 或交給外部編輯器</strong>。可設定另存時嘅預設資料夾同檔名。按 <kbd>E</kbd> 預設用 Windows Paint 開啟已標註嘅裁切圖，也可指定其他編輯器。</li>
       <li><strong>系統匣操作</strong>。左鍵開始截圖，右鍵選單可開啟設定、查看目前截圖快捷鍵或退出。勾選 Auto start when Windows start，程式就會隨 Windows 啟動。</li>
     </ul>
@@ -114,7 +114,7 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
       <tbody>
         <tr><td><kbd>Alt + F2</kbd></td><td>開始截圖（可修改）</td></tr>
         <tr><td><kbd>Alt + 1</kbd> 至 <kbd>Alt + 4</kbd></td><td>依次切換橢圓、矩形、箭頭、手繪筆</td></tr>
-        <tr><td><kbd>Alt + 5</kbd></td><td>馬賽克</td></tr>
+        <tr><td><kbd>Alt + 5</kbd></td><td>馬賽克／模糊工具</td></tr>
         <tr><td><kbd>C</kbd></td><td>調整目前工具的顏色、線寬及不透明度</td></tr>
         <tr><td><kbd>Ctrl + Z</kbd></td><td>復原上一筆並更新剪貼簿</td></tr>
         <tr><td><kbd>Ctrl + S</kbd></td><td>另存 PNG，成功儲存後關閉截圖</td></tr>
@@ -140,7 +140,8 @@ footer {border-top:1px solid var(--line);color:var(--muted)}
       <tr><td><code>color</code></td><td>工具顏色，格式為 <code>#RRGGBB</code>。</td><td><code>#F5233E</code></td></tr>
       <tr><td><code>width</code></td><td>工具筆觸寬度，1–32 像素。</td><td><code>3</code></td></tr>
       <tr><td><code>opacity</code></td><td>工具筆觸的不透明度，1–100%。</td><td><code>100</code></td></tr>
-      <tr><td><code>mosaic.width</code></td><td>馬賽克方塊大小，2–32 像素。</td><td><code>12</code></td></tr>
+      <tr><td><code>mosaic.width</code></td><td>馬賽克方塊大小或模糊半徑，2–32 像素。</td><td><code>12</code></td></tr>
+      <tr><td><code>mosaic.effect</code></td><td>初始效果，<code>mosaic</code> 或 <code>blur</code>。</td><td><code>mosaic</code></td></tr>
     </tbody>
   </table>
   <p style="margin-top:1rem">檔名代號區分大小寫。<code>yyyy</code> 年、<code>MM</code> 月、<code>dd</code> 日、<code>HH</code> 小時（24 小時制）、<code>mm</code> 分、<code>ss</code> 秒。</p>
@@ -193,7 +194,7 @@ width = 12 # Block size in pixels.</code></pre></details>
   <div class="hero">
     <div>
       <h2 class="hero-title" id="english-title">Capture, annotate,<span>and paste</span></h2>
-      <p class="lead">Use a keyboard shortcut to capture part of your screen. Add arrows or pixelate sensitive details, then paste straight into a chat or document.</p>
+      <p class="lead">Use a keyboard shortcut to capture part of your screen. Add arrows, pixelate details, or apply a smooth blur, then paste straight into a chat or document.</p>
       <div class="downloads">
         <a class="download" href="https://github.com/felixng2k/sleipnir-capture/releases/download/0.80/SleipnirCapture-v0.80-windows-x64.exe">Download for Windows x64</a>
       </div>
@@ -219,7 +220,7 @@ width = 12 # Block size in pixels.</code></pre></details>
     <h3 id="en-guide-title">Capture, annotate, and paste</h3>
     <ol class="steps">
       <li><h4>Capture a region</h4><p>Start the app, press the capture shortcut (default <kbd>Alt + F2</kbd>), and drag to select an area.</p></li>
-      <li><h4>Release the mouse and draw</h4><p>Draw ellipses, rectangles, arrows, or freehand strokes inside the dashed selection. Use Mosaic to pixelate details.</p></li>
+      <li><h4>Release the mouse and draw</h4><p>Draw ellipses, rectangles, arrows, or freehand strokes inside the dashed selection. Use the Mosaic tool to pixelate or blur details.</p></li>
       <li><h4>Paste into another app</h4><p>The clipboard updates after each stroke. Switch to a chat, document, or other app and press <kbd>Ctrl + V</kbd>.</p></li>
     </ol>
   </section>
@@ -230,7 +231,7 @@ width = 12 # Block size in pixels.</code></pre></details>
         <li><strong>Precise selection.</strong> The magnifier shows physical pixel coordinates and RGB values as you drag.</li>
         <li><strong>Move or resize the selection.</strong> Drag the dashed border to move it, or drag a thicker edge or corner to resize it. Annotations stay at their original screen positions.</li>
         <li><strong>Adjust your strokes.</strong> Change the color, width, or opacity in the toolbar. Right-click a tool for its full style controls.</li>
-        <li><strong>Mosaic.</strong> Press <kbd>Alt + 5</kbd> and drag over the area to pixelate. Use <strong>Block size</strong> in the toolbar to adjust the blocks.</li>
+        <li><strong>Mosaic and Blur.</strong> Press <kbd>Alt + 5</kbd> and choose <strong>Mosaic</strong> for visible pixel blocks or <strong>Blur</strong> for smooth blur in the dropdown below the toolbar. Adjust <strong>Block size</strong> or <strong>Radius</strong> in the adjacent dropdown, then drag over the area.</li>
         <li><strong>Save a PNG or open it in an editor.</strong> Set a default folder and filename for saving. Press <kbd>E</kbd> to open the annotated crop in Windows Paint or your configured editor.</li>
         <li><strong>System tray controls.</strong> Left-click to start a capture. Right-click to open settings, see the current shortcut, or quit. Select <strong>Auto start when Windows start</strong> to launch the app with Windows.</li>
       </ul>
@@ -239,7 +240,7 @@ width = 12 # Block size in pixels.</code></pre></details>
         <tbody>
           <tr><td><kbd>Alt + F2</kbd></td><td>Start a capture (configurable)</td></tr>
           <tr><td><kbd>Alt + 1</kbd> through <kbd>Alt + 4</kbd></td><td>Select ellipse, rectangle, arrow, or pen, respectively</td></tr>
-          <tr><td><kbd>Alt + 5</kbd></td><td>Switch to Mosaic</td></tr>
+          <tr><td><kbd>Alt + 5</kbd></td><td>Open the Mosaic / Blur tool</td></tr>
           <tr><td><kbd>C</kbd></td><td>Adjust the current tool’s color, width, and opacity</td></tr>
           <tr><td><kbd>Ctrl + Z</kbd></td><td>Undo the last stroke and update the clipboard</td></tr>
           <tr><td><kbd>Ctrl + S</kbd></td><td>Save a PNG and close the capture after saving</td></tr>
@@ -265,7 +266,8 @@ width = 12 # Block size in pixels.</code></pre></details>
         <tr><td><code>color</code></td><td>Tool color in <code>#RRGGBB</code> format.</td><td><code>#F5233E</code></td></tr>
         <tr><td><code>width</code></td><td>Stroke width, from 1 to 32 pixels.</td><td><code>3</code></td></tr>
         <tr><td><code>opacity</code></td><td>Stroke opacity, from 1 to 100%.</td><td><code>100</code></td></tr>
-        <tr><td><code>mosaic.width</code></td><td>Mosaic block size, from 2 to 32 pixels.</td><td><code>12</code></td></tr>
+        <tr><td><code>mosaic.width</code></td><td>Mosaic block size or Blur radius, from 2 to 32 pixels.</td><td><code>12</code></td></tr>
+        <tr><td><code>mosaic.effect</code></td><td>Initial effect, <code>mosaic</code> or <code>blur</code>.</td><td><code>mosaic</code></td></tr>
       </tbody>
     </table>
     <p style="margin-top:1rem">Filename tokens are case-sensitive. Use <code>yyyy</code> for year, <code>MM</code> for month, <code>dd</code> for day, <code>HH</code> for hour (24-hour clock), <code>mm</code> for minutes, and <code>ss</code> for seconds.</p>

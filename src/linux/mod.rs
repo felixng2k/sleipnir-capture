@@ -621,11 +621,12 @@ impl App {
         }
         let screen = session.frozen.bounds();
         let bar = toolbar(annotation.rect(), screen);
-        let anchor = bar.style_rect(if tool == Tool::Mosaic {
-            StyleControl::All
+        let control = if tool == Tool::Mosaic && control == StyleControl::All {
+            StyleControl::Effect
         } else {
             control
-        });
+        };
+        let anchor = bar.style_rect(control);
         let menu = Menu::new(tool, control, self.settings.styles[tool.index()]);
         match Popup::open(&self.display, session.window, menu, anchor, screen) {
             Ok(popup) => {

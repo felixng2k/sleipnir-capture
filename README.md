@@ -23,8 +23,8 @@ mosaic. Hover over an icon to see its shortcut. Click the color swatch to open
 the palette, choose a swatch or enter a six-digit hex color, and use **Apply**
 or **Enter** for a custom value. Click the width or opacity value for its own
 menu. **C** opens the current tool's style menu, and right-clicking a tool
-opens that tool's menu. Mosaic uses **Block size**. Each tool remembers its
-last style.
+opens that tool's menu. Each tool remembers its last style. The **Mosaic and
+Blur** instructions below also apply to Linux X11.
 
 Drag the dashed outline to move the crop or drag a handle to resize. The
 clipboard updates after selecting, drawing, resizing, moving, or undoing.
@@ -67,7 +67,7 @@ The clipboard, PNG, and external editor receive the cropped image with its commi
 | --- | --- |
 | Alt+F2 | Start capture. Configurable globally. |
 | Alt+1 / Alt+2 / Alt+3 / Alt+4 | Ellipse / Rectangle / Arrow / Pen |
-| Alt+5 | Mosaic. Drag a rectangular area to pixelate it. |
+| Alt+5 | Open the Mosaic tool for pixelation or smooth blur. |
 | C | Open the current tool's style menu |
 | E | Send the current annotated crop to an external editor |
 | Ctrl+Z | Undo the last annotation |
@@ -76,7 +76,13 @@ The clipboard, PNG, and external editor receive the cropped image with its commi
 
 Hover over a toolbar icon to see its action and shortcut. Click the color swatch, width or opacity to edit that property directly. Right-click a tool to open its complete style menu.
 
-For Mosaic, click **Block size** to adjust the pixel blocks. The default is 12 px.
+### Mosaic and Blur
+
+1. Click the Mosaic icon or press **Alt+5**.
+2. In the dropdown below the toolbar, choose **Mosaic** for visible pixel blocks or **Blur** for smooth blur.
+3. Use the adjacent dropdown to adjust **Block size** or **Radius** in pixels, then drag a rectangle over the area you want to change.
+
+Mosaic is the default effect. The default size is 12 px, and the app remembers your last effect and size. To open the effect dropdown from the keyboard, press **C** while the Mosaic tool is active.
 
 Right-click the notification-area icon for **Config**, **Auto start when Windows start**, **About**, and **Exit**. The startup item creates or removes a shortcut in your Windows Startup folder and shows a check mark when that shortcut exists. **About** shows the current capture shortcut.
 
@@ -112,7 +118,8 @@ opacity = 100
 | `appearance.theme` | `dark`, `light` or `grey` for the toolbar. |
 | `appearance.outline_px` | 1–12 physical pixels. |
 | `ellipse`, `rectangle`, `arrow`, `pen` | Each section accepts a `#RRGGBB` color, a width of 1–32 pixels, and an opacity of 1–100. |
-| `mosaic.width` | Mosaic block size in pixels, from 2 to 32. |
+| `mosaic.width` | Shared size in pixels for Mosaic blocks and the Blur radius. Range 2–32, default 12. |
+| `mosaic.effect` | Initial effect, `mosaic` (default) or `blur`. |
 | `save.directory` | Initial folder for Save As. Empty uses Windows Pictures. Relative paths resolve from the EXE's folder. Custom folders must already exist. |
 | `save.filename_pattern` | Initial PNG filename for Save As. See the tokens below. |
 

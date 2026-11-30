@@ -2,7 +2,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use crate::image::{Style, Tool};
+use crate::image::{MosaicEffect, Style, Tool};
 use serde::{Deserialize, Serialize};
 
 const DEFAULT_HOTKEY: &str = "Alt+F2";
@@ -228,10 +228,14 @@ struct StyleOptions {
     color: Option<String>,
     width: Option<u8>,
     opacity: Option<u8>,
+    effect: Option<MosaicEffect>,
 }
 
 impl StyleOptions {
     fn apply(&self, style: &mut Style) {
+        if let Some(effect) = self.effect {
+            style.effect = effect;
+        }
         if let Some(rgb) = self.color.as_deref().and_then(parse_color) {
             style.rgb = rgb;
         }
@@ -321,6 +325,7 @@ impl SavedState {
             color: Some(format!("#{:06X}", style.rgb)),
             width: Some(style.width),
             opacity: Some(style.opacity),
+            effect: (tool == Tool::Mosaic).then_some(style.effect),
         });
     }
 
@@ -506,6 +511,7 @@ filename_pattern = "Capture-yyyyMMdd"
                 rgb: 0x123456,
                 width: 12,
                 opacity: 75,
+                ..Style::default()
             },
         );
         let mut restored: SavedState = toml::from_str(&toml::to_string(&saved).unwrap()).unwrap();
