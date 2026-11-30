@@ -1,4 +1,4 @@
-use sleipnir_capture::image::{Point, Rect, Style, Tool};
+use sleipnir_capture::image::{MosaicEffect, Point, Rect, Style, Tool};
 use x11rb::CURRENT_TIME;
 use x11rb::protocol::xproto::{ConnectionExt as _, Window};
 
@@ -41,11 +41,6 @@ pub struct Menu {
 
 impl Menu {
     pub fn new(tool: Tool, control: StyleControl, style: Style) -> Self {
-        let control = if tool == Tool::Mosaic {
-            StyleControl::Width
-        } else {
-            control
-        };
         Self {
             tool,
             control,
@@ -58,7 +53,7 @@ impl Menu {
 
     fn values(&self) -> &[u8] {
         match self.control {
-            StyleControl::Width if self.tool == Tool::Mosaic => &MOSAIC_WIDTHS,
+            StyleControl::EffectSize => &MOSAIC_WIDTHS,
             StyleControl::Width => &WIDTHS,
             StyleControl::Opacity => &OPACITIES,
             _ => &[],
@@ -66,10 +61,10 @@ impl Menu {
     }
 
     fn rows(&self) -> usize {
-        if self.control == StyleControl::All {
-            3
-        } else {
-            self.values().len()
+        match self.control {
+            StyleControl::All => 3,
+            StyleControl::Effect => MosaicEffect::ALL.len(),
+            _ => self.values().len(),
         }
     }
 
@@ -224,7 +219,8 @@ impl Menu {
                 );
             }
             StyleControl::Color => style.rgb = COLORS[index],
-            StyleControl::Width => style.width = self.values()[index],
+            StyleControl::Width | StyleControl::EffectSize => style.width = self.values()[index],
+            StyleControl::Effect => style.effect = MosaicEffect::ALL[index],
             StyleControl::Opacity => style.opacity = self.values()[index],
         }
         Choice::Set(style)
@@ -262,7 +258,10 @@ impl Menu {
             canvas.fill(rect, bg)?;
             let label = match self.control {
                 StyleControl::All => ["Color...", "Width", "Opacity"][index].to_owned(),
-                StyleControl::Width => format!("{} px", self.values()[index]),
+                StyleControl::Width | StyleControl::EffectSize => {
+                    format!("{} px", self.values()[index])
+                }
+                StyleControl::Effect => MosaicEffect::ALL[index].label().to_owned(),
                 StyleControl::Opacity => format!("{}%", self.values()[index]),
                 StyleControl::Color => unreachable!(),
             };
@@ -278,7 +277,10 @@ impl Menu {
                 bg,
             )?;
             let checked = match self.control {
-                StyleControl::Width => self.values()[index] == self.style.width,
+                StyleControl::Width | StyleControl::EffectSize => {
+                    self.values()[index] == self.style.width
+                }
+                StyleControl::Effect => MosaicEffect::ALL[index] == self.style.effect,
                 StyleControl::Opacity => self.values()[index] == self.style.opacity,
                 _ => false,
             };

@@ -579,7 +579,7 @@ impl App {
                 self.paint(session)?;
             }
             Action::Style(control) => self.open_menu(session, session.tool, control)?,
-            Action::Close => unreachable!(),
+            Action::Ocr | Action::Close => unreachable!(),
         }
         self.refresh_hover(session, session.pointer)?;
         self.paint_toolbar(session)?;
@@ -621,11 +621,12 @@ impl App {
         }
         let screen = session.frozen.bounds();
         let bar = toolbar(annotation.rect(), screen);
-        let anchor = bar.style_rect(if tool == Tool::Mosaic {
-            StyleControl::All
+        let control = if tool == Tool::Mosaic && control == StyleControl::All {
+            StyleControl::Effect
         } else {
             control
-        });
+        };
+        let anchor = bar.style_rect(control);
         let menu = Menu::new(tool, control, self.settings.styles[tool.index()]);
         match Popup::open(&self.display, session.window, menu, anchor, screen) {
             Ok(popup) => {
@@ -1162,5 +1163,5 @@ fn clipped(rect: Rect, screen: Rect) -> Rect {
 }
 
 fn toolbar(crop: Rect, screen: Rect) -> Toolbar {
-    Toolbar::new(crop, screen, 96)
+    Toolbar::new(crop, screen, 96, false)
 }

@@ -56,7 +56,7 @@ its config file.
 1. Run `SleipnirCapture.exe`. Click its notification-area icon or press **Alt+F2**.
 2. Drag to select a region of the frozen desktop. The magnifier shows the cursor's physical desktop coordinates and the original pixel's RGB value.
 3. Release the mouse to open the annotation overlay. Drag the dashed outline to move the crop, or use a thick edge or corner handle to resize it. The crop continues to use the frozen desktop. Existing annotations stay anchored to their original screen positions.
-4. Draw inside the outline. Each finished stroke, crop adjustment, or Undo updates the clipboard.
+4. Draw inside the outline. The clipboard updates with the final crop when the annotation window loses focus or closes.
 5. Switch to the destination app and press **Ctrl+V**. Switching away or choosing **Close** dismisses the overlay. To write a file, use the toolbar's **Save** button or **Ctrl+S**. A successful save closes the overlay. Cancel the dialog to keep editing.
 
 The clipboard, PNG, and external editor receive the cropped image with its committed annotations. The selection outline, handles, magnifier and toolbar are UI overlays.

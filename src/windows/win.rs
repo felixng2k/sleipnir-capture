@@ -270,28 +270,65 @@ pub fn publish_clipboard(owner: HWND, image: &Image) -> io::Result<()> {
             }
             GlobalUnlock(memory);
 
-            for attempt in 0..=8 {
-                if OpenClipboard(owner) != 0 {
-                    let result =
-                        if EmptyClipboard() == 0 || SetClipboardData(CF_DIB, memory).is_null() {
-                            Err(io::Error::last_os_error())
-                        } else {
-                            Ok(())
-                        };
-                    CloseClipboard();
-                    return result;
-                }
-                if attempt < 8 {
-                    thread::sleep(Duration::from_millis(5));
-                }
-            }
-            Err(io::Error::other("The clipboard is busy."))
+            set_clipboard(owner, CF_DIB, memory, None).map(|_| ())
         })();
         if result.is_err() {
             GlobalFree(memory);
         }
         result
     }
+}
+
+pub fn publish_text(owner: HWND, text: &str, sequence: u32) -> io::Result<bool> {
+    const CF_UNICODETEXT: u32 = 13;
+    let text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+    let utf16: Vec<_> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let memory = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of_val(utf16.as_slice()));
+        if memory.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let destination = GlobalLock(memory).cast::<u16>();
+        if destination.is_null() {
+            let error = io::Error::last_os_error();
+            GlobalFree(memory);
+            return Err(error);
+        }
+        copy_nonoverlapping(utf16.as_ptr(), destination, utf16.len());
+        GlobalUnlock(memory);
+        let result = set_clipboard(owner, CF_UNICODETEXT, memory, Some(sequence));
+        if !matches!(result, Ok(true)) {
+            GlobalFree(memory);
+        }
+        result
+    }
+}
+
+fn set_clipboard(
+    owner: HWND,
+    format: u32,
+    memory: HGLOBAL,
+    sequence: Option<u32>,
+) -> io::Result<bool> {
+    unsafe {
+        for attempt in 0..=8 {
+            if OpenClipboard(owner) != 0 {
+                let result = if sequence.is_some_and(|old| old != GetClipboardSequenceNumber()) {
+                    Ok(false)
+                } else if EmptyClipboard() == 0 || SetClipboardData(format, memory).is_null() {
+                    Err(io::Error::last_os_error())
+                } else {
+                    Ok(true)
+                };
+                CloseClipboard();
+                return result;
+            }
+            if attempt < 8 {
+                thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+    Err(io::Error::other("The clipboard is busy."))
 }
 
 pub fn png_destination(

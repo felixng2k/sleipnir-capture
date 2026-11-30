@@ -6,7 +6,7 @@ pub const ACCENT: u32 = 0x55D6CC;
 pub const WIDTHS: [u8; 8] = [1, 2, 3, 4, 6, 8, 12, 16];
 pub const MOSAIC_WIDTHS: [u8; 7] = [2, 4, 8, 12, 16, 24, 32];
 pub const OPACITIES: [u8; 6] = [10, 25, 50, 75, 90, 100];
-pub const BUTTONS: [&str; 8] = [
+pub const BUTTONS: [&str; 9] = [
     "Ellipse  ·  Alt+1",
     "Rectangle  ·  Alt+2",
     "Arrow  ·  Alt+3",
@@ -15,6 +15,7 @@ pub const BUTTONS: [&str; 8] = [
     "Undo  ·  Ctrl+Z",
     "Save PNG  ·  Ctrl+S",
     "Close  ·  Esc",
+    "OCR · Copy text",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,6 +24,7 @@ pub enum Action {
     Undo,
     Save,
     Close,
+    Ocr,
     Style(StyleControl),
 }
 
@@ -32,6 +34,8 @@ pub enum StyleControl {
     Color,
     Width,
     Opacity,
+    Effect,
+    EffectSize,
 }
 
 pub fn button_action(index: usize) -> Action {
@@ -39,6 +43,7 @@ pub fn button_action(index: usize) -> Action {
         0..=4 => Action::Tool(Tool::ALL[index]),
         5 => Action::Undo,
         6 => Action::Save,
+        8 => Action::Ocr,
         _ => Action::Close,
     }
 }
@@ -46,13 +51,15 @@ pub fn button_action(index: usize) -> Action {
 pub struct Toolbar {
     pub outer: Rect,
     dpi: i32,
+    button_count: usize,
 }
 
 impl Toolbar {
-    pub fn new(selection: Rect, work: Rect, dpi: i32) -> Self {
+    pub fn new(selection: Rect, work: Rect, dpi: i32, ocr: bool) -> Self {
         let scale = |pixels: i32| pixels * dpi / 96;
         let margin = scale(8);
-        let w = scale(BUTTONS.len() as i32 * 34 + 12).min(work.w);
+        let button_count = BUTTONS.len() - usize::from(!ocr);
+        let w = scale(button_count as i32 * 34 + 12).min(work.w);
         let h = scale(65).min(work.h);
         let x = (selection.right() - w).clamp(work.x, work.right() - w);
         let below = selection.bottom() + margin;
@@ -68,7 +75,12 @@ impl Toolbar {
         Self {
             outer: Rect { x, y, w, h },
             dpi,
+            button_count,
         }
+    }
+
+    pub fn labels(&self) -> &'static [&'static str] {
+        &BUTTONS[..self.button_count]
     }
 
     pub fn style_rect(&self, control: StyleControl) -> Rect {
@@ -85,6 +97,8 @@ impl Toolbar {
             StyleControl::Color => (0, 44),
             StyleControl::Width => (44, 71),
             StyleControl::Opacity => (71, 100),
+            StyleControl::Effect => (0, 50),
+            StyleControl::EffectSize => (50, 100),
         };
         let left = row.w * start / 100;
         Rect {
@@ -95,19 +109,22 @@ impl Toolbar {
     }
 
     pub fn action(&self, point: Point, tool: Tool) -> Option<Action> {
-        if tool == Tool::Mosaic && self.style_rect(StyleControl::All).contains(point) {
-            return Some(Action::Style(StyleControl::Width));
-        }
-        for control in [
-            StyleControl::Color,
-            StyleControl::Width,
-            StyleControl::Opacity,
-        ] {
+        let controls: &[StyleControl] = if tool == Tool::Mosaic {
+            &[StyleControl::Effect, StyleControl::EffectSize]
+        } else {
+            &[
+                StyleControl::Color,
+                StyleControl::Width,
+                StyleControl::Opacity,
+            ]
+        };
+        for &control in controls {
             if self.style_rect(control).contains(point) {
                 return Some(Action::Style(control));
             }
         }
-        (0..BUTTONS.len()).find_map(|i| self.button(i).contains(point).then(|| button_action(i)))
+        (0..self.button_count)
+            .find_map(|i| self.button(i).contains(point).then(|| button_action(i)))
     }
 
     pub fn scale(&self, pixels: i32) -> i32 {
@@ -117,7 +134,7 @@ impl Toolbar {
     pub fn button(&self, index: usize) -> Rect {
         let padding = self.scale(6);
         let width = self.outer.w - 2 * padding;
-        let count = BUTTONS.len() as i32;
+        let count = self.button_count as i32;
         let left = index as i32 * width / count;
         let right = (index as i32 + 1) * width / count;
         Rect {
@@ -196,6 +213,14 @@ pub fn icon(action: Action) -> Icon {
             &[(2, 12), (2, 16), (16, 16), (16, 12)],
         ]),
         Action::Close => Icon::Paths(&[&[(3, 3), (15, 15)], &[(3, 15), (15, 3)]]),
+        Action::Ocr => Icon::Paths(&[
+            &[(6, 2), (2, 2), (2, 6)],
+            &[(12, 2), (16, 2), (16, 6)],
+            &[(2, 12), (2, 16), (6, 16)],
+            &[(16, 12), (16, 16), (12, 16)],
+            &[(6, 7), (12, 7)],
+            &[(6, 11), (12, 11)],
+        ]),
         Action::Style(_) => Icon::Paths(&[]),
     }
 }

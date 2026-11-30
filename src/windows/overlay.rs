@@ -10,8 +10,8 @@ use sleipnir_capture::image::{Image, Point, Rect, Style, Tool};
 use sleipnir_capture::settings::Appearance;
 
 use crate::capture_ui::{
-    ACCENT, Action, BACKGROUND, BUTTONS, Icon, MOSAIC_TILES, Palette, StyleControl, Toolbar,
-    button_action, icon,
+    ACCENT, Action, BACKGROUND, Icon, MOSAIC_TILES, Palette, StyleControl, Toolbar, button_action,
+    icon,
 };
 
 const EDGE: u32 = 0x414E60;
@@ -26,6 +26,7 @@ pub struct Overlay {
     pub styles: [Style; Tool::ALL.len()],
     pub phase: Phase,
     appearance: Appearance,
+    pub ocr_available: bool,
 }
 
 pub enum Phase {
@@ -51,6 +52,7 @@ impl Overlay {
         tool: Tool,
         styles: [Style; Tool::ALL.len()],
         appearance: Appearance,
+        ocr_available: bool,
     ) -> Self {
         let dimmed = original.dimmed(appearance.dim_percent);
         let cursor = win::cursor();
@@ -64,6 +66,7 @@ impl Overlay {
             tool,
             styles,
             appearance,
+            ocr_available,
             frozen: original,
             phase: Phase::Select {
                 dimmed,
@@ -85,7 +88,7 @@ impl Overlay {
         ) else {
             return false;
         };
-        let toolbar = toolbar_for(session.rect(), self.screen);
+        let toolbar = toolbar_for(session.rect(), self.screen, self.ocr_available);
         self.phase = Phase::Annotate(AnnotationView {
             session,
             toolbar,
@@ -307,12 +310,12 @@ impl AnnotationView {
         }
     }
 
-    pub fn refresh_toolbar(&mut self, screen: Rect) {
-        self.toolbar = toolbar_for(self.session.rect(), screen);
+    pub fn refresh_toolbar(&mut self, screen: Rect, ocr_available: bool) {
+        self.toolbar = toolbar_for(self.session.rect(), screen, ocr_available);
     }
 }
 
-fn toolbar_for(selection: Rect, screen: Rect) -> Toolbar {
+fn toolbar_for(selection: Rect, screen: Rect, ocr_available: bool) -> Toolbar {
     let corner = Point {
         x: screen.x + selection.right() - 1,
         y: screen.y + selection.bottom() - 1,
@@ -320,7 +323,7 @@ fn toolbar_for(selection: Rect, screen: Rect) -> Toolbar {
     let (mut work, dpi) = win::monitor(corner, true);
     work.x -= screen.x;
     work.y -= screen.y;
-    Toolbar::new(selection, work, dpi)
+    Toolbar::new(selection, work, dpi, ocr_available)
 }
 
 impl Toolbar {
@@ -337,7 +340,7 @@ impl Toolbar {
         win::fill(dc, self.outer, panel);
         win::outline(dc, self.outer, edge);
         let mut hovered_label = None;
-        for (index, label) in BUTTONS.iter().enumerate() {
+        for (index, label) in self.labels().iter().enumerate() {
             let action = button_action(index);
             let rect = self.button(index);
             let selected = action == Action::Tool(overlay.tool);
@@ -370,23 +373,27 @@ impl Toolbar {
             return;
         }
         if overlay.tool == Tool::Mosaic {
-            win::fill(
-                dc,
-                row,
-                if row.contains(overlay.pointer) {
-                    hover
-                } else {
-                    tile
-                },
-            );
             win::font(dc, self.scale(13), || {
-                win::text(
-                    dc,
-                    win::native_rect(row),
-                    &format!("Block size  ·  {} px  ▾", style.width),
-                    ink,
-                    DT_CENTER,
-                );
+                for (control, label) in [
+                    (StyleControl::Effect, format!("{}  ▾", style.effect.label())),
+                    (
+                        StyleControl::EffectSize,
+                        format!("{} · {} px  ▾", style.effect.size_label(), style.width),
+                    ),
+                ] {
+                    let rect = self.style_rect(control);
+                    win::fill(
+                        dc,
+                        rect,
+                        if rect.contains(overlay.pointer) {
+                            hover
+                        } else {
+                            tile
+                        },
+                    );
+                    win::outline(dc, rect, panel);
+                    win::text(dc, win::native_rect(rect), &label, ink, DT_CENTER);
+                }
             });
             return;
         }

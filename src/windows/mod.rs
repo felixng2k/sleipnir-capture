@@ -1,3 +1,4 @@
+mod ocr;
 mod overlay;
 mod win;
 
@@ -16,6 +17,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_NOTIFY_CHANGE_FILE_NAME, FILE_NOTIFY_CHANGE_LAST_WRITE, FILE_NOTIFY_CHANGE_SIZE,
     FindCloseChangeNotification, FindFirstChangeNotificationW, FindNextChangeNotification,
 };
+use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::Memory::SetProcessWorkingSetSizeEx;
 use windows_sys::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
@@ -25,6 +27,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
 use sleipnir_capture::annotation::FrameAction;
 use sleipnir_capture::image::{self, Point, Rect, Tool};
+use sleipnir_capture::ocr::Worker;
 use sleipnir_capture::settings::Settings;
 
 use crate::capture_ui::{Action, MOSAIC_WIDTHS, OPACITIES, StyleControl, WIDTHS};
@@ -33,6 +36,7 @@ use overlay::{Overlay, Phase};
 const NAME: &str = "SleipnirCapture";
 const OVERLAY_CLASS: &str = "SleipnirCapture.Overlay";
 const TRAY_MESSAGE: u32 = WM_APP + 1;
+const OCR_COMPLETE: u32 = WM_APP + 2;
 const HOTKEY_ID: i32 = 1;
 const NEXT_HOTKEY_ID: i32 = 2;
 const IDLE_TRIM_TIMER: usize = 1;
@@ -55,6 +59,7 @@ const STARTUP: u32 = 5;
 const COLOR: u32 = 10;
 const WIDTH: u32 = 100;
 const OPACITY: u32 = 200;
+const EFFECT: u32 = 400;
 
 thread_local! {
     static VIEW: RefCell<Option<Overlay>> = const { RefCell::new(None) };
@@ -68,6 +73,7 @@ enum Event {
     Hotkey(i32),
     ReloadConfig,
     IdleTrim,
+    OcrComplete,
     TrayMenu,
     RestoreTray,
     Exit,
@@ -103,6 +109,8 @@ struct App {
     settings: Settings,
     state_dirty: bool,
     palette: [COLORREF; 16],
+    ocr_worker: Option<Worker>,
+    ocr_pending: Option<u32>,
 }
 
 pub fn run() {
@@ -161,6 +169,8 @@ impl App {
             settings,
             state_dirty: false,
             palette: [0; 16],
+            ocr_worker: None,
+            ocr_pending: None,
         };
         app.add_tray()?;
         if !win::register_hotkey(host, HOTKEY_ID, app.settings.hotkey) {
@@ -227,6 +237,7 @@ impl App {
                         }
                     }
                     Event::IdleTrim => self.trim_if_idle(),
+                    Event::OcrComplete => self.finish_ocr(),
                     Event::ReloadConfig => self.reload_config(),
                     Event::TrayMenu => self.tray_menu(),
                     Event::RestoreTray => {
@@ -294,6 +305,7 @@ impl App {
             tool,
             self.settings.styles,
             self.settings.appearance,
+            ocr::package(&self.directory).is_some(),
         );
         let window = create_popup(OVERLAY_CLASS, WS_EX_TOPMOST | WS_EX_TOOLWINDOW, screen)?;
         self.overlay = window;
@@ -331,7 +343,7 @@ impl App {
         VIEW.with_borrow_mut(|view| {
             let view = view.as_mut().expect("open editor");
             if let Phase::Annotate(annotation) = &mut view.phase {
-                annotation.refresh_toolbar(view.screen);
+                annotation.refresh_toolbar(view.screen, view.ocr_available);
             }
         });
         let (origin, bounds, frame, toolbar) = editor_layout();
@@ -512,7 +524,6 @@ impl App {
 
     fn mouse_up(&mut self, point: Point) {
         let mut selected = false;
-        let mut reframed = false;
         let mut reposition = false;
         let mut used = None;
         let mut action = None;
@@ -527,7 +538,7 @@ impl App {
                     }
                 }
                 Phase::Annotate(annotation) => {
-                    (reframed, reposition) = annotation.session.finish_reframe(point, &view.frozen);
+                    (_, reposition) = annotation.session.finish_reframe(point, &view.frozen);
                     used = annotation.session.commit(point);
                     action = annotation.pressed.take().filter(|pressed| {
                         annotation.toolbar.action(point, view.tool) == Some(*pressed)
@@ -535,10 +546,6 @@ impl App {
                 }
             }
         });
-        if selected || reframed || used.is_some() {
-            // Publish in this input dispatch, before processing a subsequent focus loss.
-            self.publish();
-        }
         unsafe {
             if GetCapture() == self.overlay {
                 ReleaseCapture();
@@ -593,23 +600,68 @@ impl App {
         let Some(tool) = tool else { return };
         match action {
             Action::Undo => {
-                let changed = VIEW.with_borrow_mut(|view| {
+                VIEW.with_borrow_mut(|view| {
                     let view = view.as_mut().expect("open overlay");
                     if let Phase::Annotate(annotation) = &mut view.phase {
-                        annotation.session.undo(&view.frozen)
-                    } else {
-                        false
+                        annotation.session.undo(&view.frozen);
                     }
                 });
-                if changed {
-                    self.publish();
-                }
             }
             Action::Save => self.save(),
+            Action::Ocr => self.start_ocr(),
             Action::Style(control) => self.edit_style(tool, control),
             Action::Tool(_) | Action::Close => {}
         }
         self.refresh_view();
+    }
+
+    fn start_ocr(&mut self) {
+        if self.ocr_pending.is_some() {
+            self.notice("OCR is still processing the previous selection.");
+            return;
+        }
+        let result = (|| {
+            let path = ocr::package(&self.directory)
+                .ok_or_else(|| io::Error::other("The portable OCR package is missing files."))?;
+            let image = VIEW.with_borrow(|view| match &view.as_ref()?.phase {
+                Phase::Annotate(annotation) => Some(annotation.session.image().clone()),
+                _ => None,
+            });
+            let Some(image) = image else { return Ok(()) };
+            if self.ocr_worker.is_none() {
+                let host = self.host as usize;
+                self.ocr_worker = Some(Worker::start(ocr::NativeEngine::load, move || unsafe {
+                    PostMessageW(host as HWND, OCR_COMPLETE, 0, 0);
+                })?);
+            }
+            self.ocr_worker.as_ref().unwrap().submit(path, image)?;
+            self.ocr_pending = Some(unsafe { GetClipboardSequenceNumber() });
+            self.dismiss_overlay();
+            Ok::<_, io::Error>(())
+        })();
+        if let Err(error) = result {
+            self.notice(&format!("OCR failed. {error}"));
+        }
+    }
+
+    fn finish_ocr(&mut self) {
+        let Some(result) = self.ocr_worker.as_ref().and_then(Worker::result) else {
+            return;
+        };
+        let Some(sequence) = self.ocr_pending.take() else {
+            return;
+        };
+        match result {
+            Ok(text) if text.trim().is_empty() => {
+                self.notice("OCR found no text in the selection.")
+            }
+            Ok(text) => match win::publish_text(self.host, &text, sequence) {
+                Ok(true) => {}
+                Ok(false) => self.notice("The clipboard changed while OCR was running."),
+                Err(error) => self.notice(&format!("Could not copy OCR text. {error}")),
+            },
+            Err(error) => self.notice(&format!("OCR failed. {error}")),
+        }
     }
 
     fn publish(&self) {
@@ -710,8 +762,8 @@ impl App {
     }
 
     fn edit_style(&mut self, tool: Tool, control: StyleControl) {
-        let control = if tool == Tool::Mosaic {
-            StyleControl::Width
+        let control = if tool == Tool::Mosaic && control == StyleControl::All {
+            StyleControl::Effect
         } else {
             control
         };
@@ -723,11 +775,7 @@ impl App {
             if annotation.session.is_drawing() {
                 return None;
             }
-            let row = annotation.toolbar.style_rect(if tool == Tool::Mosaic {
-                StyleControl::All
-            } else {
-                control
-            });
+            let row = annotation.toolbar.style_rect(control);
             Some((
                 view.styles[tool.index()],
                 Point {
@@ -753,13 +801,16 @@ impl App {
                     menu.options("Width", WIDTH, &WIDTHS, style.width, " px");
                     menu.options("Opacity", OPACITY, &OPACITIES, style.opacity, "%");
                 }
-                StyleControl::Width => {
-                    let values: &[u8] = if tool == Tool::Mosaic {
-                        &MOSAIC_WIDTHS
-                    } else {
-                        &WIDTHS
-                    };
-                    menu.values(WIDTH, values, style.width, " px");
+                StyleControl::Width => menu.values(WIDTH, &WIDTHS, style.width, " px"),
+                StyleControl::EffectSize => menu.values(WIDTH, &MOSAIC_WIDTHS, style.width, " px"),
+                StyleControl::Effect => {
+                    for (index, effect) in image::MosaicEffect::ALL.into_iter().enumerate() {
+                        menu.item(
+                            EFFECT + index as u32,
+                            effect.label(),
+                            style.effect == effect,
+                        );
+                    }
                 }
                 StyleControl::Opacity => menu.values(OPACITY, &OPACITIES, style.opacity, "%"),
                 StyleControl::Color => unreachable!(),
@@ -774,6 +825,9 @@ impl App {
                 i if (WIDTH + 1..=WIDTH + 32).contains(&i) => style.width = (i - WIDTH) as u8,
                 i if (OPACITY + 1..=OPACITY + 100).contains(&i) => {
                     style.opacity = (i - OPACITY) as u8
+                }
+                i if (EFFECT..EFFECT + image::MosaicEffect::ALL.len() as u32).contains(&i) => {
+                    style.effect = image::MosaicEffect::ALL[(i - EFFECT) as usize];
                 }
                 _ => {}
             }
@@ -797,6 +851,11 @@ impl App {
         if self.overlay.is_null() {
             return;
         }
+        self.publish();
+        self.dismiss_overlay();
+    }
+
+    fn dismiss_overlay(&mut self) {
         let window = std::mem::replace(&mut self.overlay, null_mut());
         VIEW.set(None);
         unsafe { DestroyWindow(window) };
@@ -925,6 +984,7 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
+        self.ocr_worker.take();
         self.close_overlay();
         self.cancel_idle_trim();
         unsafe {
@@ -1175,6 +1235,7 @@ unsafe extern "system" fn host_proc(
         WM_HOTKEY => Event::Hotkey(wparam as i32),
         WM_TIMER if wparam == IDLE_TRIM_TIMER => Event::IdleTrim,
         WM_TIMER if wparam == CONFIG_RELOAD_TIMER => Event::ReloadConfig,
+        OCR_COMPLETE => Event::OcrComplete,
         TRAY_MESSAGE if lparam as u32 == WM_LBUTTONUP => Event::Capture,
         TRAY_MESSAGE if lparam as u32 == WM_RBUTTONUP => Event::TrayMenu,
         WM_CLOSE => Event::Exit,

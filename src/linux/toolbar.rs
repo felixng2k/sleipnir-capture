@@ -2,7 +2,7 @@ use sleipnir_capture::image::{Point, Rect, Style, Tool};
 use x11rb::protocol::xproto::Drawable;
 
 use crate::capture_ui::{
-    Action, BUTTONS, Icon, MOSAIC_TILES, Palette, StyleControl, Toolbar, button_action, icon,
+    Action, Icon, MOSAIC_TILES, Palette, StyleControl, Toolbar, button_action, icon,
 };
 
 use super::display::Display;
@@ -145,7 +145,7 @@ impl ToolbarView {
         canvas.fill(outer, panel)?;
         canvas.frame(outer, edge)?;
         let mut hovered_label = None;
-        for (index, &label) in BUTTONS.iter().enumerate() {
+        for (index, &label) in bar.labels().iter().enumerate() {
             let action = button_action(index);
             let rect = relative(bar.button(index), bounds);
             let highlighted = action == Action::Tool(self.tool) || self.pressed == Some(action);
@@ -180,14 +180,24 @@ impl ToolbarView {
             }
         };
         if self.tool == Tool::Mosaic {
-            let background = surface(StyleControl::Width);
-            canvas.fill(row, background)?;
-            return canvas.dropdown(
-                row,
-                &format!("Block size  ·  {} px", self.style.width),
-                ink,
-                background,
-            );
+            for (control, label) in [
+                (StyleControl::Effect, self.style.effect.label().to_owned()),
+                (
+                    StyleControl::EffectSize,
+                    format!(
+                        "{} · {} px",
+                        self.style.effect.size_label(),
+                        self.style.width
+                    ),
+                ),
+            ] {
+                let rect = relative(bar.style_rect(control), bounds);
+                let background = surface(control);
+                canvas.fill(rect, background)?;
+                canvas.frame(rect, panel)?;
+                canvas.dropdown(rect, &label, ink, background)?;
+            }
+            return Ok(());
         }
         for control in [
             StyleControl::Color,
@@ -227,7 +237,9 @@ impl ToolbarView {
                 StyleControl::Opacity => {
                     canvas.dropdown(rect, &format!("{}%", self.style.opacity), ink, background)?
                 }
-                StyleControl::All => unreachable!(),
+                StyleControl::All | StyleControl::Effect | StyleControl::EffectSize => {
+                    unreachable!()
+                }
             }
         }
         Ok(())
